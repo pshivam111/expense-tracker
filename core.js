@@ -116,13 +116,6 @@
 
   const looksLikeTransfer = d => /own account|credit ?card|cc ?(bill|payment)|cred ?club|billdesk.*card|payment received|autopay.*card/i.test(d);
 
-  // Another source has the same amount going out within a day.
-  function possibleDuplicate(t, all) {
-    if (!t.debit) return null;
-    return all.find(o => o.source !== t.source && o.debit === t.debit && o.category !== NOT_EXPENSE &&
-      Math.abs(Date.parse(o.date) - Date.parse(t.date)) <= 864e5) || null;
-  }
-
   // Money moved between your own accounts, and payments of a card whose statement is here, are not expenses.
   function markTransfers(txns) {
     const cards = new Set(txns.map(t => (t.source.match(/card (\d{4})$/) || [])[1]).filter(Boolean));
@@ -174,6 +167,6 @@
     return { byCategory, totalDebit, totalExpense, refunded, pending };
   }
 
-  const api = { DEFAULT_CATEGORIES, NOT_EXPENSE, parseDate, parseAmount, parseRows, detectFormat, readStatement, textRows, ruleKey, looksLikeTransfer, possibleDuplicate, markTransfers, refundCandidate, purchasesFor, spent, summarise };
+  const api = { DEFAULT_CATEGORIES, NOT_EXPENSE, parseDate, parseAmount, parseRows, detectFormat, readStatement, textRows, ruleKey, looksLikeTransfer, markTransfers, refundCandidate, purchasesFor, spent, summarise };
   if (typeof module !== 'undefined') module.exports = api; else root.Core = api;
 })(this);

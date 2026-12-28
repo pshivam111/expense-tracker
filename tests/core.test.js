@@ -20,8 +20,6 @@ const s = C.summarise(sheet.txns, '2025-06');
 assert.deepEqual([s.totalDebit, s.totalExpense], [500, 200]);
 
 assert.equal(C.ruleKey('UPI-CAFE-1234567'), C.ruleKey('UPI-CAFE-7654321'));
-const a = { source: 'SBI', date: '2025-09-04', debit: 150 }, b = { source: 'UPI', date: '2025-09-04', debit: 150 };
-assert.equal(C.possibleDuplicate(a, [a, b]), b);
 assert.ok(C.parseRows([['nothing']], 'SBI').error);
 const F = require('../formats.js');
 const rows = [['Mr. TEST USER', 'State Bank of India'], ['Date', 'Details', 'Ref No/Cheque No', 'Debit', 'Credit', 'Balance'],

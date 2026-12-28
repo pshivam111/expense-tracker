@@ -1,5 +1,5 @@
 (function () {
-  const { DEFAULT_CATEGORIES, NOT_EXPENSE, readStatement, textRows, ruleKey, looksLikeTransfer, possibleDuplicate, markTransfers, refundCandidate, purchasesFor, spent, summarise } = Core;
+  const { DEFAULT_CATEGORIES, NOT_EXPENSE, readStatement, textRows, ruleKey, looksLikeTransfer, markTransfers, refundCandidate, purchasesFor, spent, summarise } = Core;
   const KEY = 'expense-tracker-v1';
   const fresh = () => ({ categories: [...DEFAULT_CATEGORIES], txns: [], rules: {} });
   let state = fresh();
@@ -145,15 +145,13 @@
         save(); render();
       }
       const transfer = looksLikeTransfer(t.description);
-      const dup = possibleDuplicate(t, state.txns);
       view.append(
         el('p', { className: 'muted', textContent: `${list.length} left` }),
         el('div', { className: 'card' },
           el('div', { className: 'amount', textContent: rupees(t.debit) }),
           el('div', { textContent: t.description || '(no description)' }),
           el('div', { className: 'muted', textContent: `${t.date} · ${t.source}` }),
-          transfer && el('p', { className: 'warn', textContent: `Looks like a card bill or a transfer to yourself. If you also import where the money was spent, choose "${NOT_EXPENSE}".` }),
-          dup && el('p', { className: 'warn', textContent: `Possible double entry: ${rupees(dup.debit)} also in ${dup.source} on ${dup.date} (${dup.description}). If it is the same payment, mark one "${NOT_EXPENSE}".` })),
+          transfer && el('p', { className: 'warn', textContent: `Looks like a card bill or a transfer to yourself. If you also import where the money was spent, choose "${NOT_EXPENSE}".` })),
         el('div', { className: 'cats' }, ...[...state.categories, NOT_EXPENSE].map(c =>
           button(c, () => assign(c), transfer && c === NOT_EXPENSE ? 'suggested' : ''))),
         newCategory(),
