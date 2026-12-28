@@ -144,6 +144,10 @@
     return all.some(o => o.debit && o.source === t.source && payee(o.description) === payee(t.description));
   }
 
+  // Earlier payments to the same payee that are big enough to be what was refunded, closest amount first.
+  const purchasesFor = (r, all) => all.filter(o => o.source === r.source && o.debit >= r.credit && o.date <= r.date &&
+    payee(o.description) === payee(r.description)).sort((a, b) => a.debit - b.debit).slice(0, 3);
+
   const spent = t => t.share ?? t.debit;
 
   function summarise(txns, month) {
@@ -170,6 +174,6 @@
     return { byCategory, totalDebit, totalExpense, refunded, pending };
   }
 
-  const api = { DEFAULT_CATEGORIES, NOT_EXPENSE, parseDate, parseAmount, parseRows, detectFormat, readStatement, textRows, ruleKey, looksLikeTransfer, possibleDuplicate, markTransfers, refundCandidate, spent, summarise };
+  const api = { DEFAULT_CATEGORIES, NOT_EXPENSE, parseDate, parseAmount, parseRows, detectFormat, readStatement, textRows, ruleKey, looksLikeTransfer, possibleDuplicate, markTransfers, refundCandidate, purchasesFor, spent, summarise };
   if (typeof module !== 'undefined') module.exports = api; else root.Core = api;
 })(this);

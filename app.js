@@ -1,5 +1,5 @@
 (function () {
-  const { DEFAULT_CATEGORIES, NOT_EXPENSE, readStatement, textRows, ruleKey, looksLikeTransfer, possibleDuplicate, markTransfers, refundCandidate, spent, summarise } = Core;
+  const { DEFAULT_CATEGORIES, NOT_EXPENSE, readStatement, textRows, ruleKey, looksLikeTransfer, possibleDuplicate, markTransfers, refundCandidate, purchasesFor, spent, summarise } = Core;
   const KEY = 'expense-tracker-v1';
   const fresh = () => ({ categories: [...DEFAULT_CATEGORIES], txns: [], rules: {} });
   let state = fresh();
@@ -82,7 +82,8 @@
       const key = t && ruleKey(t.description);
       if (!t) { view.append(el('p', { textContent: monthTxns().length ? 'Everything in this month is sorted.' : 'No entries for this month.' }), undo || ''); return; }
       if (t.credit) {
-        const bought = state.txns.find(o => o.debit === t.credit && o.category && o.category !== NOT_EXPENSE);
+        const from = purchasesFor(t, state.txns);
+        const bought = from.find(o => o.category && o.category !== NOT_EXPENSE);
         const choose = category => {
           history.push({ ids: [t.id], key, rule: state.rules[key] });
           t.category = category; save(); render();
@@ -93,6 +94,7 @@
             el('div', { className: 'amount', textContent: '+ ' + rupees(t.credit) }),
             el('div', { textContent: t.description || '(no description)' }),
             el('div', { className: 'muted', textContent: `${t.date} · ${t.source}` }),
+            ...from.map(o => el('div', { textContent: `May be from: ${rupees(o.debit)} on ${o.date} (${o.category || 'not sorted yet'}). You would have paid ${rupees(o.debit - t.credit)} in the end.` })),
             el('p', { className: 'warn', textContent: 'Money back. If you cancelled a purchase, pick its category and it is subtracted there.' })),
           el('div', { className: 'cats' }, ...state.categories.map(c => button(c, () => choose(c), bought && bought.category === c ? 'suggested' : ''))),
           el('div', { className: 'row' }, button('Do not subtract (cashback or other)', () => choose(NOT_EXPENSE))),

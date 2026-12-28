@@ -77,4 +77,5 @@ const money = [{ source: 'HDFC card 9999', date: '2026-12-01', description: 'RAI
 assert.deepEqual(money.map(t => C.refundCandidate(t, money)), [false, true, false, false]);
 const net = C.summarise(money, '2026-12');
 assert.deepEqual([net.totalExpense, net.byCategory.Bills, net.refunded, net.pending], [100, 100, 900, 0]);
+assert.deepEqual(C.purchasesFor(money[1], money), [money[0]]);
 console.log('all tests passed');
