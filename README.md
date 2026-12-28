@@ -12,6 +12,8 @@ Statements are recognised automatically. So far: SBI account statement (Excel), 
 - Refunds and other money coming in are not subtracted from expenses.
 - Never commit real statements to this repository.
 
+Transfers to your own accounts are marked "Not an expense" on import, as are payments of a card whose statement you have added. You can change any of them under All entries.
+
 ## Test
     node tests/core.test.js
 

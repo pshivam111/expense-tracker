@@ -60,4 +60,11 @@ assert.deepEqual(k.txns.map(t => [t.source, t.description, t.debit, t.credit]),
   [['HDFC card 9999', 'TEST SHOP PUNE', 1250, 0], ['HDFC card 9999', 'CREDIT CARD PAYMENT Net Banking', 0, 100]]);
 assert.equal(k.matches, true);
 assert.equal(F.length, 3);
+const own = C.readStatement([['Mr. TEST  USER\r\nx@example.com', 'State Bank of India'], rows[1],
+  ['05/11/2026', ' WDL TFR   UPI/DR/333333333333/TEST U/HDFC/x@y/NO R   0000000000000 AT 00000 SOMEWHERE', '', '10.00', '', '1.00'],
+  ['05/11/2026', ' WDL TFR   UPI/DR/444444444444/TEST SHOP/HDFC/x@y/NO R   0000000000000 AT 00000 SOMEWHERE', '', '20.00', '', '2.00']]).txns;
+const all = [...own, ...h.txns, ...k.txns, { source: 'HDFC', description: 'Credit card bill payment 9999', debit: 5 }];
+assert.equal(C.markTransfers(all), 3);
+assert.deepEqual(all.filter(t => t.category === C.NOT_EXPENSE).map(t => t.description),
+  ['Transfer to own account', 'Transfer to own account - MONTHLY EXPENSES', 'Credit card bill payment 9999']);
 console.log('all tests passed');

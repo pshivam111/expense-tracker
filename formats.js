@@ -50,19 +50,28 @@
     return rows;
   }
 
+  const squash = s => String(s || '').replace(/\s+/g, ' ').trim().toUpperCase();
+  // Banks cut long names short ("TEST USE" for TEST USER), so accept the start of the holder's name if it has two words.
+  const isHolder = (payee, holder) => {
+    const p = squash(payee);
+    return p.includes(' ') && squash(holder).startsWith(p);
+  };
+  const OWN = 'Transfer to own account';
+
   const FORMATS = [{
     id: 'SBI',
     name: 'SBI account statement',
     header: ['date', 'details', 'ref no/cheque no', 'debit', 'credit', 'balance'],
     marker: /state bank of india|SBIN0/i,
     // "WDL TFR UPI/DR/<ref>/<payee>/<bank>/<upi id>/<note> <code> AT <branch>", wrapped at a fixed width.
-    clean(details) {
+    clean(details, rows) {
       const text = details.replace(/\r?\n ?/g, '').replace(/\s+/g, ' ').trim()
         .replace(/^(WDL|DEP) TFR /, '').replace(/ \d{10,} AT \d+ .*$/, '');
       const upi = text.match(/^UPI\/(?:DR|CR)\/\d+\/([^/]*)\/[^/]*\/[^/]*(?:\/(.*))?$/);
       if (!upi) return text;
       const note = (upi[2] || '').trim();
-      return 'UPI ' + upi[1].trim() + (note && !/^(NO R|UPI|Pay$)/i.test(note) ? ' - ' + note : '');
+      const holder = (rows.slice(0, 5).map(r => String((r || [])[0] || '').match(/^(?:Mr|Mrs|Ms|Miss)\.? +([^\r\n]+)/i)).find(Boolean) || [])[1];
+      return (isHolder(upi[1], holder) ? OWN : 'UPI ' + upi[1].trim()) + (note && !/^(NO R|UPI|Pay$)/i.test(note) ? ' - ' + note : '');
     },
     // The statement prints its own totals, so the import can be checked against them.
     totals(rows) {
@@ -83,8 +92,8 @@
       const upi = text.match(/^UPI-(.*?)-[^-]*@[^-]*-[A-Z]{4}0[A-Z0-9]+-\d+-(.*)$/i);
       if (!upi) return text;
       const payee = upi[1].trim(), note = /^(NO REMA|PAY$|UPI)/i.test(upi[2]) ? '' : upi[2].trim();
-      const holder = String((rows[0] || [])[1] || '').replace(/\s+/g, ' ').trim();
-      const who = holder && payee.toUpperCase() === holder.toUpperCase() ? 'Transfer to own account' : 'UPI ' + payee;
+      const holder = (rows[0] || [])[1];
+      const who = isHolder(payee, holder) ? OWN : 'UPI ' + payee;
       return who + (note ? ' - ' + note : '');
     },
     totals(rows) {

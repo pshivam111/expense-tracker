@@ -1,5 +1,5 @@
 (function () {
-  const { DEFAULT_CATEGORIES, NOT_EXPENSE, readStatement, textRows, ruleKey, looksLikeTransfer, possibleDuplicate, spent, summarise } = Core;
+  const { DEFAULT_CATEGORIES, NOT_EXPENSE, readStatement, textRows, ruleKey, looksLikeTransfer, possibleDuplicate, markTransfers, spent, summarise } = Core;
   const KEY = 'expense-tracker-v1';
   const fresh = () => ({ categories: [...DEFAULT_CATEGORIES], txns: [], rules: {} });
   let state = fresh();
@@ -53,6 +53,8 @@
         notes.push(`${file.name}: could not be read (${e.message}). If it has a password, save a copy without one.`);
       }
     }
+    const marked = markTransfers(state.txns);
+    if (marked) notes.push(`${marked} transfers to yourself and card bill payments marked "${NOT_EXPENSE}".`);
     const latest = state.txns.map(t => t.date.slice(0, 7)).sort().pop();
     if (latest && !monthTxns().length) $('month').value = latest;
     save(); render(); say(notes.join(' '));

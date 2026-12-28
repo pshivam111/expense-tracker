@@ -119,6 +119,18 @@
       Math.abs(Date.parse(o.date) - Date.parse(t.date)) <= 864e5) || null;
   }
 
+  // Money moved between your own accounts, and payments of a card whose statement is here, are not expenses.
+  function markTransfers(txns) {
+    const cards = new Set(txns.map(t => (t.source.match(/card (\d{4})$/) || [])[1]).filter(Boolean));
+    let marked = 0;
+    for (const t of txns) {
+      if (t.category || !t.debit) continue;
+      const bill = t.description.match(/^Credit card bill payment (\d{4})$/);
+      if (t.description.startsWith('Transfer to own account') || (bill && cards.has(bill[1]))) { t.category = NOT_EXPENSE; marked++; }
+    }
+    return marked;
+  }
+
   const spent = t => t.share ?? t.debit;
 
   function summarise(txns, month) {
@@ -135,6 +147,6 @@
     return { byCategory, totalDebit, totalExpense, pending };
   }
 
-  const api = { DEFAULT_CATEGORIES, NOT_EXPENSE, parseDate, parseAmount, parseRows, detectFormat, readStatement, textRows, ruleKey, looksLikeTransfer, possibleDuplicate, spent, summarise };
+  const api = { DEFAULT_CATEGORIES, NOT_EXPENSE, parseDate, parseAmount, parseRows, detectFormat, readStatement, textRows, ruleKey, looksLikeTransfer, possibleDuplicate, markTransfers, spent, summarise };
   if (typeof module !== 'undefined') module.exports = api; else root.Core = api;
 })(this);
