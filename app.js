@@ -5,29 +5,46 @@
   let state = fresh();
   try { state = { ...state, ...JSON.parse(localStorage.getItem(KEY)) }; } catch (e) {}
   let tab = 'import', history = [];
-  let saved = JSON.stringify([state.categories, state.rules, state.months]);
+
+  // Entries not yet in an approved month, such as those after the 20th, waiting for their month.
+  const openEntries = () => state.txns.filter(t => !locked(t));
+  const stamp = () => JSON.stringify([state.categories, state.rules, state.months, openEntries()]);
+  // Add months and entries that the file has and this browser lacks.
+  function absorb({ months, pending }) {
+    state.months = { ...months, ...state.months };
+    const ids = new Set(state.txns.map(t => t.id));
+    state.txns.push(...(pending || []).filter(t => !ids.has(t.id) && !locked(t)));
+    try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {}
+  }
 
   const $ = id => document.getElementById(id);
   const view = $('view');
   const rupees = n => '₹' + n.toLocaleString('en-IN', { maximumFractionDigits: 2 });
   const say = text => { $('msg').textContent = text; };
   function save() {
-    const now = JSON.stringify([state.categories, state.rules, state.months]);
+    const now = stamp();
     if (now !== saved) { saved = now; state.changedAt = Date.now(); file.write(); }
     try { localStorage.setItem(KEY, JSON.stringify(state)); }
     catch (e) { say('Could not save in this browser. Download a backup from Categories.'); }
   }
+  let saved = stamp();
   const file = dataFile({
+    absorb,
+    open: openEntries,
     get: () => state,
     // Only classifications come from the file; the transactions in this browser stay.
-    set: ({ categories, rules, months, changedAt }) => {
+    set: ({ categories, rules, months, pending, changedAt }) => {
       Object.assign(state, { categories, rules, changedAt, setupDone: true, months: { ...state.months, ...months } }); history = [];
+      // The file's version of an open entry carries your latest sorting.
+      const fromFile = new Map((pending || []).map(t => [t.id, t]));
+      state.txns = state.txns.map(t => !locked(t) && fromFile.get(t.id) || t);
+      absorb({ pending });
       for (const t of state.txns) {
         if (locked(t)) continue;
         if (t.category && t.category !== NOT_EXPENSE && !categories.includes(t.category)) delete t.category;
         if (!t.category && t.debit && rules[ruleKey(t.description)]) t.category = rules[ruleKey(t.description)];
       }
-      saved = JSON.stringify([state.categories, state.rules, state.months]);
+      saved = stamp();
       try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {}
     },
     say,

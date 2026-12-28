@@ -1,6 +1,7 @@
-// Keeps your classifications (categories, payee rules and approved monthly totals, never transactions) in a file on this computer, using the browser's file access (Chrome and Edge).
+// Keeps your categories, payee rules, approved monthly totals and the entries of months not yet approved
+// in a file on this computer, using the browser's file access (Chrome and Edge).
 // read() and write are never guessed: a file that isn't ours is left untouched.
-function dataFile({ get, set, say, changed }) {
+function dataFile({ get, set, absorb, open: openEntries, say, changed }) {
   const supported = !!window.showSaveFilePicker;
   const types = [{ description: 'Classifications', accept: { 'application/json': ['.json'] } }];
   let handle = null, ready = false, queue = Promise.resolve();
@@ -21,7 +22,7 @@ function dataFile({ get, set, say, changed }) {
   function write() {
     if (!ready) return;
     const { categories, rules, months, changedAt } = get();
-    const target = handle, text = JSON.stringify({ categories, rules, months, changedAt }, null, 1);
+    const target = handle, text = JSON.stringify({ categories, rules, months, pending: openEntries(), changedAt }, null, 1);
     queue = queue.then(async () => {
       const out = await target.createWritable();
       await out.write(text); await out.close();
@@ -42,7 +43,10 @@ function dataFile({ get, set, say, changed }) {
     if (data && chosen && get().setupDone && !confirm(`Use the categories in ${file.name}? They replace the ones in this browser.`)) return;
     handle = file; ready = true;
     await remembered(file).catch(() => {});
-    if (data && (chosen || !get().setupDone || (data.changedAt || 0) >= (get().changedAt || 0))) set(data); else write();
+    // Whichever side wins, nothing that only the other side holds is dropped.
+    if (data && (chosen || !get().setupDone || (data.changedAt || 0) >= (get().changedAt || 0))) set(data);
+    else if (data) absorb(data);
+    write();
     changed();
   }
 
