@@ -1,0 +1,14 @@
+{
+  "name": "expense-tracker",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Sort monthly bank and card statements into categories",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "node tests/core.test.js"
+  },
+  "devDependencies": {
+    "electron": "^45.8.2"
+  }
+}

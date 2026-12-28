@@ -2,7 +2,13 @@
 // in a file on this computer, using the browser's file access (Chrome and Edge).
 // read() and write are never guessed: a file that isn't ours is left untouched.
 function dataFile({ get, set, absorb, open: openEntries, say, changed }) {
-  const supported = !!window.showSaveFilePicker;
+  const desktop = window.desktop;
+  const supported = !!desktop || !!window.showSaveFilePicker;
+  const fixed = desktop && {
+    name: 'data/classifications.json',
+    getFile: async () => ({ text: async () => desktop.read() }),
+    createWritable: async () => { let text; return { write: async t => { text = t; }, close: async () => desktop.write(text) }; },
+  };
   const types = [{ description: 'Classifications', accept: { 'application/json': ['.json'] } }];
   let handle = null, ready = false, queue = Promise.resolve();
 
@@ -42,7 +48,7 @@ function dataFile({ get, set, absorb, open: openEntries, say, changed }) {
     const data = await read(file);
     if (data && chosen && get().setupDone && !confirm(`Use the categories in ${file.name}? They replace the ones in this browser.`)) return;
     handle = file; ready = true;
-    await remembered(file).catch(() => {});
+    if (!desktop) await remembered(file).catch(() => {});
     // Whichever side wins, nothing that only the other side holds is dropped.
     if (data && (chosen || !get().setupDone || (data.changedAt || 0) >= (get().changedAt || 0))) set(data);
     else if (data) absorb(data);
@@ -59,7 +65,7 @@ function dataFile({ get, set, absorb, open: openEntries, say, changed }) {
     supported, write,
     status: () => ready ? `Classifications saved to ${handle.name}` : handle ? `${handle.name} is not connected` : 'Classifications are in this browser only',
     actions() {
-      if (!supported) return [];
+      if (!supported || desktop) return [];
       const list = [];
       if (handle && !ready) list.push(['Reconnect file', attempt(async () => {
         if (await handle.requestPermission({ mode: 'readwrite' }) === 'granted') await connect(handle, false);
@@ -79,6 +85,7 @@ function dataFile({ get, set, absorb, open: openEntries, say, changed }) {
     },
     start: attempt(async () => {
       if (!supported) return;
+      if (desktop) return connect(fixed, false);
       handle = await remembered().catch(() => null) || null;
       if (handle && await handle.queryPermission({ mode: 'readwrite' }) === 'granted') await connect(handle, false);
       else changed();

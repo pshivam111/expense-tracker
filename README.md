@@ -2,6 +2,9 @@
 
 Sort a month's bank, card and UPI statements into your own categories and see the totals.
 
+## Desktop app
+Needs [Node.js](https://nodejs.org). Once, run `npm install`. Then `npm start` opens the app, which saves to `data/classifications.json` by itself.
+
 ## Use
 Open `index.html` in a browser. The first time, choose your categories. Add statements, sort the stack, read the summary.
 

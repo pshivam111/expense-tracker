@@ -144,7 +144,7 @@
       file.onchange = () => importFiles([...file.files]);
       view.append(el('p', { textContent: 'Pick your statement files. The app works out which bank each one is from.' }),
         el('div', { className: 'row' }, file),
-        el('p', { className: 'muted', textContent: `Recognised so far: ${FORMATS.map(f => f.name).join(', ')}. Your data stays in this browser.` }));
+        el('p', { className: 'muted', textContent: `Recognised so far: ${FORMATS.map(f => f.name).join(', ')}. Your data stays on this computer.` }));
     },
     sort() {
       const list = pendingTxns(), t = list[0];
@@ -280,10 +280,19 @@
         } catch (e) { say('Could not restore: ' + e.message); }
       };
       view.append(add, el('table', {}, ...state.categories.map(c => el('tr', {}, el('td', { textContent: c }), el('td', { className: 'num' },
-        button('Rename', () => {
-          const next = (prompt('New name', c) || '').trim();
-          if (!next || next === c || next === NOT_EXPENSE || state.categories.includes(next)) return;
-          state.categories[state.categories.indexOf(c)] = next; move(c, next); save(); render();
+        button('Rename', e => {
+          const row = e.target.closest('tr');
+          const box = el('input', { value: c });
+          const done = () => {
+            const next = box.value.trim();
+            if (next && next !== c && next !== NOT_EXPENSE && !state.categories.includes(next)) {
+              state.categories[state.categories.indexOf(c)] = next; move(c, next); save();
+            }
+            render();
+          };
+          box.onkeydown = k => { if (k.key === 'Enter') done(); };
+          row.replaceChildren(el('td', {}, box), el('td', { className: 'num' }, button('Save', done, 'primary')));
+          box.focus();
         }),
         button('Remove', () => {
           if (!confirm(`Remove "${c}"? Its entries go back to the sort stack.`)) return;
