@@ -1,4 +1,4 @@
-// Keeps your classifications (categories and payee rules, never transactions) in a file on this computer, using the browser's file access (Chrome and Edge).
+// Keeps your classifications (categories, payee rules and approved monthly totals, never transactions) in a file on this computer, using the browser's file access (Chrome and Edge).
 // read() and write are never guessed: a file that isn't ours is left untouched.
 function dataFile({ get, set, say, changed }) {
   const supported = !!window.showSaveFilePicker;
@@ -20,8 +20,8 @@ function dataFile({ get, set, say, changed }) {
 
   function write() {
     if (!ready) return;
-    const { categories, rules, changedAt } = get();
-    const target = handle, text = JSON.stringify({ categories, rules, changedAt }, null, 1);
+    const { categories, rules, months, changedAt } = get();
+    const target = handle, text = JSON.stringify({ categories, rules, months, changedAt }, null, 1);
     queue = queue.then(async () => {
       const out = await target.createWritable();
       await out.write(text); await out.close();

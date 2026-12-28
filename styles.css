@@ -13,6 +13,7 @@ nav button[aria-current="true"], button.primary, button.suggested { background: 
 .cats { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin: 20px 0 12px; }
 .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 10px 0; }
 .warn { color: #d97706; }
+.wide { overflow-x: auto; }
 .muted { opacity: .7; font-size: .9rem; }
 table { width: 100%; border-collapse: collapse; }
 td, th { padding: 8px 4px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }

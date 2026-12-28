@@ -1,18 +1,18 @@
 (function () {
-  const { DEFAULT_CATEGORIES, NOT_EXPENSE, readStatement, textRows, ruleKey, looksLikeTransfer, markTransfers, refundCandidate, purchasesFor, spent, summarise } = Core;
+  const { DEFAULT_CATEGORIES, NOT_EXPENSE, readStatement, textRows, ruleKey, looksLikeTransfer, markTransfers, refundCandidate, purchasesFor, yearly, spent, summarise } = Core;
   const KEY = 'expense-tracker-v1';
-  const fresh = () => ({ categories: [...DEFAULT_CATEGORIES], txns: [], rules: {} });
+  const fresh = () => ({ categories: [...DEFAULT_CATEGORIES], txns: [], rules: {}, months: {} });
   let state = fresh();
-  try { state = JSON.parse(localStorage.getItem(KEY)) || state; } catch (e) {}
+  try { state = { ...state, ...JSON.parse(localStorage.getItem(KEY)) }; } catch (e) {}
   let tab = 'import', history = [];
-  let saved = JSON.stringify([state.categories, state.rules]);
+  let saved = JSON.stringify([state.categories, state.rules, state.months]);
 
   const $ = id => document.getElementById(id);
   const view = $('view');
   const rupees = n => '₹' + n.toLocaleString('en-IN', { maximumFractionDigits: 2 });
   const say = text => { $('msg').textContent = text; };
   function save() {
-    const now = JSON.stringify([state.categories, state.rules]);
+    const now = JSON.stringify([state.categories, state.rules, state.months]);
     if (now !== saved) { saved = now; state.changedAt = Date.now(); file.write(); }
     try { localStorage.setItem(KEY, JSON.stringify(state)); }
     catch (e) { say('Could not save in this browser. Download a backup from Categories.'); }
@@ -20,13 +20,14 @@
   const file = dataFile({
     get: () => state,
     // Only classifications come from the file; the transactions in this browser stay.
-    set: ({ categories, rules, changedAt }) => {
-      Object.assign(state, { categories, rules, changedAt, setupDone: true }); history = [];
+    set: ({ categories, rules, months, changedAt }) => {
+      Object.assign(state, { categories, rules, changedAt, setupDone: true, months: { ...state.months, ...months } }); history = [];
       for (const t of state.txns) {
+        if (locked(t)) continue;
         if (t.category && t.category !== NOT_EXPENSE && !categories.includes(t.category)) delete t.category;
         if (!t.category && t.debit && rules[ruleKey(t.description)]) t.category = rules[ruleKey(t.description)];
       }
-      saved = JSON.stringify([categories, rules]);
+      saved = JSON.stringify([state.categories, state.rules, state.months]);
       try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {}
     },
     say,
@@ -40,7 +41,8 @@
   const button = (text, onclick, className = '') => el('button', { type: 'button', textContent: text, onclick, className });
   const month = () => $('month').value;
   const monthTxns = () => state.txns.filter(t => t.date.startsWith(month()));
-  const pendingTxns = () => monthTxns().filter(t => !t.category && (t.debit > 0 || refundCandidate(t, state.txns))).sort((a, b) => a.date.localeCompare(b.date));
+  const locked = t => !!state.months[t.date.slice(0, 7)];
+  const pendingTxns = () => state.months[month()] ? [] : monthTxns().filter(t => !t.category && (t.debit > 0 || refundCandidate(t, state.txns))).sort((a, b) => a.date.localeCompare(b.date));
   const addCategory = name => { if (name && name !== NOT_EXPENSE && !state.categories.includes(name)) state.categories.push(name); };
 
   function newCategory() {
@@ -52,6 +54,7 @@
 
   async function importFiles(files) {
     const notes = [], rejected = [];
+    let late = 0;
     for (const file of files) {
       try {
         // raw: keep text as written, otherwise 04/09/2025 is read month-first.
@@ -68,6 +71,7 @@
           let added = 0;
           for (const t of res.txns) {
             if (ids.has(t.id)) continue;
+            if (locked(t)) { late++; continue; }
             if (state.rules[ruleKey(t.description)] && t.debit) t.category = state.rules[ruleKey(t.description)];
             state.txns.push(t); added++;
           }
@@ -78,7 +82,8 @@
         rejected.push(`${file.name}: it could not be opened (${e.message}). If it has a password, save a copy without one.`);
       }
     }
-    const marked = markTransfers(state.txns);
+    if (late) notes.push(`${late} entries were left out because their month is already approved.`);
+    const marked = markTransfers(state.txns.filter(t => !locked(t)));
     if (marked) notes.push(`${marked} transfers to yourself and card bill payments marked "${NOT_EXPENSE}".`);
     const latest = state.txns.map(t => t.date.slice(0, 7)).sort().pop();
     if (latest && !monthTxns().length) $('month').value = latest;
@@ -106,7 +111,7 @@
       list, add, button('Save categories', () => {
         const chosen = [...list.querySelectorAll('input:checked')].map(i => i.value);
         if (!chosen.length) { say('Pick at least one category.'); return; }
-        state.txns.forEach(t => { if (t.category && t.category !== NOT_EXPENSE && !chosen.includes(t.category)) delete t.category; });
+        state.txns.forEach(t => { if (!locked(t) && t.category && t.category !== NOT_EXPENSE && !chosen.includes(t.category)) delete t.category; });
         for (const k in state.rules) if (state.rules[k] !== NOT_EXPENSE && !chosen.includes(state.rules[k])) delete state.rules[k];
         state.categories = chosen; state.setupDone = true; save(); render();
       }, 'primary'));
@@ -129,6 +134,7 @@
         save(); render();
       }) : null;
       const key = t && ruleKey(t.description);
+      if (state.months[month()]) { view.append(el('p', { textContent: 'This month is approved and locked.' })); return; }
       if (!t) { view.append(el('p', { textContent: monthTxns().length ? 'Everything in this month is sorted.' : 'No entries for this month.' }), undo || ''); return; }
       if (t.credit) {
         const from = purchasesFor(t, state.txns);
@@ -177,7 +183,8 @@
         undo || '');
     },
     summary() {
-      const s = summarise(state.txns, month());
+      const approved = state.months[month()];
+      const s = approved ? { ...approved, pending: 0 } : summarise(state.txns, month());
       const rows = Object.entries(s.byCategory).sort((a, b) => b[1] - a[1]);
       const max = rows.length ? Math.max(rows[0][1], 1) : 1;
       view.append(el('div', { className: 'amount', textContent: rupees(s.totalExpense) }),
@@ -187,16 +194,49 @@
           const bar = el('div', { className: 'bar' }); bar.style.width = Math.max(v / max * 100, 0) + '%';
           return el('tr', {}, el('td', {}, c, bar), el('td', { className: 'num', textContent: rupees(v) }));
         })));
+      if (approved) view.append(el('p', { textContent: `Approved on ${approved.approvedOn}. This month is locked.` }),
+        button('Reopen month', () => {
+          if (!confirm('Reopen this month? Its saved totals are removed until you approve it again. You need its statements added here.')) return;
+          delete state.months[month()]; save(); render();
+        }));
+      else if (monthTxns().length) view.append(el('div', { className: 'row' }, button('Approve month', () => {
+        if (s.pending) { say('Sort every entry before approving the month.'); return; }
+        if (!confirm(`Approve ${month()}? It will be locked.`)) return;
+        const { pending, ...figures } = s;
+        state.months[month()] = { ...figures, approvedOn: new Date().toISOString().slice(0, 10) };
+        history = []; save(); render();
+      }, 'primary')));
+    },
+    year() {
+      const years = [...new Set(Object.keys(state.months).map(k => k.slice(0, 4)))].sort().reverse();
+      if (!years.length) { view.append(el('p', { textContent: 'Approve a month and it will appear here.' })); return; }
+      const pick = el('select', {}, ...years.map(y => el('option', { textContent: y })));
+      pick.value = years.includes(month().slice(0, 4)) ? month().slice(0, 4) : years[0];
+      const box = el('div', { className: 'wide' });
+      const draw = () => {
+        const y = yearly(state.months, pick.value);
+        const sum = list => list.reduce((a, b) => a + b, 0);
+        const line = (name, values, tag = 'td') => el('tr', {}, el(tag, { textContent: name }),
+          ...[...values, sum(values)].map(v => el(tag, { className: 'num', textContent: rupees(v) })));
+        const names = new Intl.DateTimeFormat('en-IN', { month: 'short', timeZone: 'UTC' });
+        box.replaceChildren(el('table', {},
+          el('tr', {}, el('th', { textContent: 'Category' }), ...y.keys.map(k => el('th', { className: 'num', textContent: names.format(new Date(k + '-01')) })), el('th', { className: 'num', textContent: 'Total' })),
+          ...Object.entries(y.byCategory).sort((a, b) => sum(b[1]) - sum(a[1])).map(([c, v]) => line(c, v)),
+          line('All', y.totals, 'th')));
+      };
+      pick.onchange = draw; draw();
+      view.append(el('label', {}, 'Year ', pick), box);
     },
     all() {
       const list = monthTxns().filter(t => t.debit > 0 || refundCandidate(t, state.txns)).sort((a, b) => a.date.localeCompare(b.date));
       view.append(el('table', {}, ...list.map(t => {
         const select = el('select', {}, ...['', ...state.categories, NOT_EXPENSE].map(c => el('option', { value: c, textContent: c || 'Not sorted' })));
         select.value = t.category || '';
+        select.disabled = locked(t);
         select.onchange = () => { if (select.value) t.category = select.value; else delete t.category; save(); render(); };
         return el('tr', {},
           el('td', {}, el('div', { textContent: t.description }), el('div', { className: 'muted', textContent: `${t.date} · ${t.source}` }), select),
-          el('td', { className: 'num' }, t.credit ? '+ ' + rupees(t.credit) : rupees(spent(t)), button('✕', () => {
+          el('td', { className: 'num' }, t.credit ? '+ ' + rupees(t.credit) : rupees(spent(t)), !locked(t) && button('✕', () => {
             if (confirm('Delete this entry?')) { state.txns = state.txns.filter(x => x !== t); save(); render(); }
           })));
       })));
@@ -206,7 +246,7 @@
       const add = el('form', { className: 'row' }, name, el('button', { textContent: 'Add', className: 'primary' }));
       add.onsubmit = e => { e.preventDefault(); addCategory(name.value.trim()); save(); render(); };
       const move = (from, to) => {
-        state.txns.forEach(t => { if (t.category === from) { if (to) t.category = to; else delete t.category; } });
+        state.txns.forEach(t => { if (!locked(t) && t.category === from) { if (to) t.category = to; else delete t.category; } });
         for (const k in state.rules) if (state.rules[k] === from) { if (to) state.rules[k] = to; else delete state.rules[k]; }
       };
       const restore = el('input', { type: 'file', accept: '.json' });

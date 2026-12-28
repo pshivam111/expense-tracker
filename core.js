@@ -141,6 +141,16 @@
   const purchasesFor = (r, all) => all.filter(o => o.source === r.source && o.debit >= r.credit && o.date <= r.date &&
     payee(o.description) === payee(r.description)).sort((a, b) => a.debit - b.debit).slice(0, 3);
 
+  // Add up approved months for one year: a row per category, a column per month.
+  function yearly(months, year) {
+    const keys = Object.keys(months).filter(k => k.startsWith(year + '-')).sort();
+    const byCategory = {};
+    keys.forEach((k, i) => {
+      for (const [c, v] of Object.entries(months[k].byCategory)) (byCategory[c] = byCategory[c] || keys.map(() => 0))[i] = v;
+    });
+    return { keys, byCategory, totals: keys.map(k => months[k].totalExpense) };
+  }
+
   const spent = t => t.share ?? t.debit;
 
   function summarise(txns, month) {
@@ -167,6 +177,6 @@
     return { byCategory, totalDebit, totalExpense, refunded, pending };
   }
 
-  const api = { DEFAULT_CATEGORIES, NOT_EXPENSE, parseDate, parseAmount, parseRows, detectFormat, readStatement, textRows, ruleKey, looksLikeTransfer, markTransfers, refundCandidate, purchasesFor, spent, summarise };
+  const api = { DEFAULT_CATEGORIES, NOT_EXPENSE, parseDate, parseAmount, parseRows, detectFormat, readStatement, textRows, ruleKey, looksLikeTransfer, markTransfers, refundCandidate, purchasesFor, yearly, spent, summarise };
   if (typeof module !== 'undefined') module.exports = api; else root.Core = api;
 })(this);
