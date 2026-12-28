@@ -122,9 +122,13 @@
   // Same payee gives the same key even though reference numbers differ.
   const letters = s => s.replace(/\d+/g, '').replace(/[^a-z@]+/g, ' ').trim();
   // If dropping the reference number leaves nothing (one long code), use the letters before its first digit.
+  const keys = new Map();
   const ruleKey = d => {
+    if (keys.has(d)) return keys.get(d);
     const s = String(d).toLowerCase();
-    return letters(s.replace(/\S*\d{4,}\S*?(?=[-\/ ]|$)/g, '')) || letters(s.split(/\d/)[0]);
+    const key = letters(s.replace(/\S*\d{4,}\S*?(?=[-\/ ]|$)/g, '')) || letters(s.split(/\d/)[0]);
+    keys.set(d, key);
+    return key;
   };
 
   const looksLikeTransfer = d => /own account|credit ?card|cc ?(bill|payment)|cred ?club|billdesk.*card|payment received|autopay.*card/i.test(d);
@@ -174,17 +178,45 @@
     return { keys, byCategory, totals: keys.map(k => months[k].totalExpense), invested: keys.map(k => months[k].invested || 0) };
   }
 
-  // Your own rules: a name beginning with this text goes to that category. The longest match wins.
-  const nameOf = d => String(d).replace(/^UPI[- ]+/i, '').trim().toLowerCase();
-  function applyPatterns(txns, patterns) {
-    const ordered = [...patterns].sort((a, b) => b.text.length - a.text.length);
-    let sorted = 0;
+  // Which label a description suggests. A note you typed when paying (after " - ") counts before the payee's name,
+  // and the longest word wins. Words of up to 4 letters, and phrases, must match whole words: "bus" is not "business".
+  // Longer ones match anywhere, even where the bank broke a word in two.
+  const plain = s => String(s).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  function labelFor(description, labels) {
+    const match = text => {
+      const spaced = ` ${plain(text)} `, compact = spaced.replace(/ /g, '');
+      let best = null, size = 0;
+      for (const l of labels) for (const word of l.words) {
+        const w = plain(word);
+        const hit = w && (w.includes(' ') || w.length <= 4 ? spaced.includes(` ${w} `) : compact.includes(w));
+        if (hit && w.length > size) { best = l.name; size = w.length; }
+      }
+      return best;
+    };
+    const parts = String(description).split(' - ');
+    return (parts.length > 1 && match(parts[parts.length - 1])) || match(description);
+  }
+
+  // Label what has no label yet: first as you did for that payee before, then by its words. Refunds are left for you.
+  function autoLabel(txns, { labels, learned, rules }) {
+    const names = new Set(labels.map(l => l.name));
+    let done = 0;
     for (const t of txns) {
-      if (t.category || !t.debit) continue;
-      const hit = ordered.find(p => nameOf(t.description).startsWith(nameOf(p.text)));
-      if (hit) { t.category = hit.category; sorted++; }
+      if (t.category || t.label || !t.debit) continue;
+      const key = ruleKey(t.description);
+      if (names.has(learned[key])) t.label = learned[key];
+      else if (rules[key]) t.category = rules[key];
+      else t.label = labelFor(t.description, labels) || undefined;
+      if (t.label || t.category) done++; else delete t.label;
     }
-    return sorted;
+    return done;
+  }
+
+  // An entry's own category if you set one, otherwise its label's.
+  function categoryOf(t, labels) {
+    if (t.category) return t.category;
+    const l = t.label && labels.find(x => x.name === t.label);
+    return l ? l.category : '';
   }
 
   const spent = t => t.share ?? t.debit;
@@ -195,32 +227,28 @@
   // Card entries count in their statement's month, everything else by date.
   const monthOf = t => t.month || cycleOf(t.date);
 
-  function summarise(txns, month) {
-    const month_ = txns.filter(t => monthOf(t) === month);
-    const inMonth = month_.filter(t => t.debit > 0);
-    const byCategory = {};
-    let totalDebit = 0, totalExpense = 0, invested = 0, pending = 0;
-    for (const t of inMonth) {
+  function summarise(txns, month, labels = []) {
+    const byCategory = {}, byLabel = {}, ungrouped = new Set();
+    let totalDebit = 0, totalExpense = 0, invested = 0, refunded = 0, pending = 0;
+    for (const t of txns) {
+      if (monthOf(t) !== month) continue;
+      const refund = !t.debit;
+      if (refund && !refundCandidate(t, txns)) continue;
       totalDebit += t.debit;
-      if (!t.category) { pending++; continue; }
-      if (t.category === INVESTMENT) invested += spent(t);
-      if (NOT_COUNTED.includes(t.category)) continue;
-      byCategory[t.category] = (byCategory[t.category] || 0) + spent(t);
-      totalExpense += spent(t);
+      const category = categoryOf(t, labels);
+      if (!category) { pending++; if (t.label) ungrouped.add(t.label); continue; }
+      const amount = refund ? -t.credit : spent(t);
+      if (category === INVESTMENT) invested += amount;
+      if (NOT_COUNTED.includes(category)) continue;
+      byCategory[category] = (byCategory[category] || 0) + amount;
+      const name = t.label || 'Other', part = byLabel[category] = byLabel[category] || {};
+      part[name] = (part[name] || 0) + amount;
+      totalExpense += amount;
+      if (refund) refunded += t.credit;
     }
-    let refunded = 0;
-    for (const t of month_) {
-      if (!refundCandidate(t, txns)) continue;
-      if (!t.category) { pending++; continue; }
-      if (t.category === INVESTMENT) invested -= t.credit;
-      if (NOT_COUNTED.includes(t.category)) continue;
-      byCategory[t.category] = (byCategory[t.category] || 0) - t.credit;
-      totalExpense -= t.credit;
-      refunded += t.credit;
-    }
-    return { byCategory, totalDebit, totalExpense, invested, refunded, pending };
+    return { byCategory, byLabel, totalDebit, totalExpense, invested, refunded, pending, ungrouped: [...ungrouped] };
   }
 
-  const api = { DEFAULT_CATEGORIES, NOT_EXPENSE, INVESTMENT, NOT_COUNTED, parseDate, parseAmount, parseRows, detectFormat, readStatement, textRows, ruleKey, looksLikeTransfer, markTransfers, markInvestments, refundCandidate, purchasesFor, applyPatterns, yearly, shift, cycleOf, monthOf, spent, summarise };
+  const api = { DEFAULT_CATEGORIES, NOT_EXPENSE, INVESTMENT, NOT_COUNTED, parseDate, parseAmount, parseRows, detectFormat, readStatement, textRows, ruleKey, looksLikeTransfer, markTransfers, markInvestments, refundCandidate, purchasesFor, labelFor, autoLabel, categoryOf, yearly, shift, cycleOf, monthOf, spent, summarise };
   if (typeof module !== 'undefined') module.exports = api; else root.Core = api;
 })(this);

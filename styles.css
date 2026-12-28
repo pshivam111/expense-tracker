@@ -48,3 +48,18 @@ progress::-moz-progress-bar { background: var(--accent); }
 td, th { padding: 10px 6px; }
 tr:hover td { background: #ffffff08; }
 .bar { margin-top: 6px; }
+
+/* labelling */
+.panel { background: #24272e; border: 1px solid transparent; border-radius: 12px; padding: 12px 14px; margin: 10px 0; }
+.panel.todo { border-color: #d97706; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
+.chips button { padding: 6px 12px; border-radius: 999px; }
+.panel .row, .panel form { margin: 6px 0; }
+.grow { flex: 1; min-width: 200px; }
+.push { margin-left: auto; }
+.short { width: 110px; }
+.tick { width: 28px; }
+.quiet { border-color: transparent; opacity: .75; }
+tr[hidden] { display: none; }
+input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); }
+button:disabled { opacity: .5; cursor: default; }

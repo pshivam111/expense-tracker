@@ -24,6 +24,7 @@
       "app.js",
       "core.js",
       "formats.js",
+      "labels.js",
       "storage.js",
       "vendor/**"
     ],

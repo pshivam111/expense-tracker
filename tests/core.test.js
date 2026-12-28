@@ -82,9 +82,25 @@ assert.deepEqual([net.totalExpense, net.byCategory.Bills, net.refunded, net.pend
 assert.deepEqual(C.purchasesFor(money[1], money), [money[0]]);
 const y = C.yearly({ '2026-02': { byCategory: { Petrol: 5 }, totalExpense: 5 }, '2026-01': { byCategory: { Bills: 10 }, totalExpense: 10 }, '2025-01': { byCategory: {}, totalExpense: 0 } }, '2026');
 assert.deepEqual(y, { keys: ['2026-01', '2026-02'], byCategory: { Bills: [10, 0], Petrol: [0, 5] }, totals: [10, 5], invested: [0, 0] });
-const p = [{ description: 'UPI Hotel sa', debit: 5 }, { description: 'UPI-Hotel Annex', debit: 5 }, { description: 'UPI Other', debit: 5 }];
-assert.equal(C.applyPatterns(p, [{ text: 'hotel', category: 'Office Food' }, { text: 'Hotel Annex', category: 'Leisure' }]), 2);
-assert.deepEqual(p.map(t => t.category), ['Office Food', 'Leisure', undefined]);
+const L = require('../labels.js');
+const guess = d => C.labelFor(d, L);
+assert.deepEqual(['UPI MSRTC', 'INDIAN RAILWAYS SERVIC ENEW DELHI', 'UPI Indian R', 'UPI SOMEONE - Uber', 'UPI AIRTEL - Metro', 'UPI AIRTEL', 'UPI-Some Restaura nt', 'UPI-Make My Trip'].map(guess),
+  ['Bus', 'Train', 'Train', 'Cab', 'Metro', 'Phone and internet', 'Food', 'Travel booking']);
+assert.deepEqual(['UPI A BUSINESS', 'UPI AUTOPAY', 'UPI KOLAR', 'UPI A PERSON'].map(guess), [null, null, null, null]);
+const two = [{ id: 1, date: '2026-12-01', source: 'SBI', description: 'UPI MSRTC', debit: 100, credit: 0 },
+  { id: 2, date: '2026-12-02', source: 'SBI', description: 'UPI A PERSON', debit: 50, credit: 0 },
+  { id: 3, date: '2026-12-03', source: 'SBI', description: 'UPI B PERSON', debit: 30, credit: 0 },
+  { id: 4, date: '2026-12-04', source: 'SBI', description: 'UPI MSRTC', debit: 0, credit: 40 }];
+const labels = [{ name: 'Bus', words: ['msrtc'], category: '' }, { name: 'Food', words: [], category: 'Office Food' }];
+assert.equal(C.autoLabel(two, { labels, learned: { 'upi a person': 'Food', 'upi b person': 'Gone' }, rules: {} }), 2);
+assert.deepEqual(two.map(t => t.label), ['Bus', 'Food', undefined, undefined], 'refunds are not labelled automatically');
+let sum = C.summarise(two, '2026-12', labels);
+assert.deepEqual([sum.pending, sum.ungrouped, sum.byCategory], [3, ['Bus'], { 'Office Food': 50 }]);
+labels[0].category = 'Travel'; two[3].label = 'Bus'; two[2].category = 'Bills';
+sum = C.summarise(two, '2026-12', labels);
+assert.deepEqual([sum.pending, sum.byCategory, sum.byLabel.Travel, sum.refunded], [0, { Travel: 60, 'Office Food': 50, Bills: 30 }, { Bus: 60 }, 40]);
+two[0].category = 'Leisure';
+assert.equal(C.categoryOf(two[0], labels), 'Leisure', 'an entry can be an exception to its label');
 const sip = [{ description: 'INVESTNOWIP_X000000001_100000001', date: '2026-12-07', source: 'HDFC', debit: 5000, credit: 0, category: 'Self Investment' },
   { description: 'UPI TEST SHOP', date: '2026-12-07', source: 'HDFC', debit: 100, credit: 0, category: 'Bills' }];
 assert.equal(C.markInvestments(sip), 1);

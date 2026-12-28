@@ -13,18 +13,19 @@
 </header>
 <div id="storage" class="row"></div>
 <nav id="tabs">
-  <button data-tab="import">1. Add statements</button>
-  <button data-tab="sort">2. Sort <span id="pending"></span></button>
-  <button data-tab="summary">3. Summary</button>
+  <button data-tab="import">1. Add</button>
+  <button data-tab="sort">2. Label <span id="pending"></span></button>
+  <button data-tab="group">3. Group <span id="groups"></span></button>
+  <button data-tab="summary">4. Summary</button>
   <button data-tab="year">Year</button>
   <button data-tab="all">All entries</button>
-  <button data-tab="rules">Rules</button>
   <button data-tab="cats">Categories</button>
 </nav>
 <p id="msg" role="status"></p>
 <main id="view"></main>
 <script src="vendor/xlsx.full.min.js"></script>
 <script src="formats.js"></script>
+<script src="labels.js"></script>
 <script src="core.js"></script>
 <script src="storage.js"></script>
 <script src="app.js"></script>
