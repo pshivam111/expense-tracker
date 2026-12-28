@@ -81,8 +81,17 @@ const net = C.summarise(money, '2026-12');
 assert.deepEqual([net.totalExpense, net.byCategory.Bills, net.refunded, net.pending], [100, 100, 900, 0]);
 assert.deepEqual(C.purchasesFor(money[1], money), [money[0]]);
 const y = C.yearly({ '2026-02': { byCategory: { Petrol: 5 }, totalExpense: 5 }, '2026-01': { byCategory: { Bills: 10 }, totalExpense: 10 }, '2025-01': { byCategory: {}, totalExpense: 0 } }, '2026');
-assert.deepEqual(y, { keys: ['2026-01', '2026-02'], byCategory: { Bills: [10, 0], Petrol: [0, 5] }, totals: [10, 5] });
+assert.deepEqual(y, { keys: ['2026-01', '2026-02'], byCategory: { Bills: [10, 0], Petrol: [0, 5] }, totals: [10, 5], invested: [0, 0] });
 const p = [{ description: 'UPI Hotel sa', debit: 5 }, { description: 'UPI-Hotel Annex', debit: 5 }, { description: 'UPI Other', debit: 5 }];
 assert.equal(C.applyPatterns(p, [{ text: 'hotel', category: 'Office Food' }, { text: 'Hotel Annex', category: 'Leisure' }]), 2);
 assert.deepEqual(p.map(t => t.category), ['Office Food', 'Leisure', undefined]);
+const sip = [{ description: 'INVESTNOWIP_X000000001_100000001', date: '2026-12-07', source: 'HDFC', debit: 5000, credit: 0, category: 'Self Investment' },
+  { description: 'UPI TEST SHOP', date: '2026-12-07', source: 'HDFC', debit: 100, credit: 0, category: 'Bills' }];
+assert.equal(C.markInvestments(sip), 1);
+const inv = C.summarise(sip, '2026-12');
+assert.deepEqual([inv.totalExpense, inv.invested, inv.byCategory], [100, 5000, { Bills: 100 }]);
+sip[0].category = 'Self Investment';
+assert.equal(C.markInvestments(sip), 0, 'a change by hand stays');
+assert.equal(C.ruleKey('INVESTNOWIP_X000000001_1'), C.ruleKey('INVESTNOWIP_X000000002_2'));
+assert.notEqual(C.ruleKey('INVESTNOWIP_X000000001_1'), '');
 console.log('all tests passed');

@@ -1,5 +1,5 @@
 (function () {
-  const { DEFAULT_CATEGORIES, NOT_EXPENSE, readStatement, textRows, ruleKey, looksLikeTransfer, markTransfers, refundCandidate, purchasesFor, applyPatterns, yearly, shift, cycleOf, monthOf, spent, summarise } = Core;
+  const { DEFAULT_CATEGORIES, NOT_EXPENSE, NOT_COUNTED, readStatement, textRows, ruleKey, looksLikeTransfer, markTransfers, markInvestments, refundCandidate, purchasesFor, applyPatterns, yearly, shift, cycleOf, monthOf, spent, summarise } = Core;
   const KEY = 'expense-tracker-v1';
   const fresh = () => ({ categories: [...DEFAULT_CATEGORIES], txns: [], rules: {}, patterns: [], months: {} });
   let state = fresh();
@@ -27,6 +27,14 @@
     catch (e) { say('Could not save in this browser. Download a backup from Categories.'); }
   }
   let saved = stamp();
+  // Tag SIPs already here. Not a change you made, so it must not make this copy look newer than the file.
+  function tidy() {
+    state.categories = state.categories.filter(c => !NOT_COUNTED.includes(c));
+    markInvestments(openOnes());
+    if (stamp() === saved) return;
+    saved = stamp(); file.write();
+    try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {}
+  }
   const file = dataFile({
     absorb,
     get: () => state,
@@ -39,14 +47,14 @@
       absorb({ txns });
       for (const t of state.txns) {
         if (locked(t)) continue;
-        if (t.category && t.category !== NOT_EXPENSE && !categories.includes(t.category)) delete t.category;
+        if (t.category && !NOT_COUNTED.includes(t.category) && !categories.includes(t.category)) delete t.category;
         if (!t.category && t.debit && rules[ruleKey(t.description)]) t.category = rules[ruleKey(t.description)];
       }
       saved = stamp();
       try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {}
     },
     say,
-    changed: () => render(),
+    changed: () => { tidy(); render(); },
   });
   function el(tag, props = {}, ...kids) {
     const e = Object.assign(document.createElement(tag), props);
@@ -58,7 +66,7 @@
   const monthTxns = () => state.txns.filter(t => monthOf(t) === month());
   const locked = t => !!state.months[monthOf(t)];
   const pendingTxns = () => state.months[month()] ? [] : monthTxns().filter(t => !t.category && (t.debit > 0 || refundCandidate(t, state.txns))).sort((a, b) => a.date.localeCompare(b.date));
-  const addCategory = name => { if (name && name !== NOT_EXPENSE && !state.categories.includes(name)) state.categories.push(name); };
+  const addCategory = name => { if (name && !NOT_COUNTED.includes(name) && !state.categories.includes(name)) state.categories.push(name); };
 
   function progress(left) {
     const total = monthTxns().filter(t => t.debit > 0 || refundCandidate(t, state.txns)).length;
@@ -108,6 +116,8 @@
       }
     }
     if (late) notes.push(`${late} entries were left out because their month is already approved.`);
+    const sips = markInvestments(openOnes());
+    if (sips) notes.push(`${sips} SIPs tagged as Investment, not counted as expenses.`);
     const marked = markTransfers(openOnes());
     const byRule = applyPatterns(openOnes(), state.patterns);
     if (byRule) notes.push(`${byRule} sorted by your rules.`);
@@ -133,7 +143,7 @@
     add.onsubmit = e => {
       e.preventDefault();
       const n = name.value.trim();
-      if (n && n !== NOT_EXPENSE && ![...list.querySelectorAll('input')].some(i => i.value === n)) choice(n, true);
+      if (n && !NOT_COUNTED.includes(n) && ![...list.querySelectorAll('input')].some(i => i.value === n)) choice(n, true);
       name.value = '';
     };
     view.append(el('h2', { textContent: 'Which categories do you want?' }),
@@ -141,9 +151,9 @@
       list, add, button('Save categories', () => {
         const chosen = [...list.querySelectorAll('input:checked')].map(i => i.value);
         if (!chosen.length) { say('Pick at least one category.'); return; }
-        state.txns.forEach(t => { if (!locked(t) && t.category && t.category !== NOT_EXPENSE && !chosen.includes(t.category)) delete t.category; });
-        for (const k in state.rules) if (state.rules[k] !== NOT_EXPENSE && !chosen.includes(state.rules[k])) delete state.rules[k];
-        state.patterns = state.patterns.filter(p => p.category === NOT_EXPENSE || chosen.includes(p.category));
+        state.txns.forEach(t => { if (!locked(t) && t.category && !NOT_COUNTED.includes(t.category) && !chosen.includes(t.category)) delete t.category; });
+        for (const k in state.rules) if (!NOT_COUNTED.includes(state.rules[k]) && !chosen.includes(state.rules[k])) delete state.rules[k];
+        state.patterns = state.patterns.filter(p => NOT_COUNTED.includes(p.category) || chosen.includes(p.category));
         state.categories = chosen; state.setupDone = true; save(); render();
       }, 'primary'));
   }
@@ -169,7 +179,7 @@
       if (!t) { view.append(el('p', { textContent: monthTxns().length ? 'Everything in this month is sorted.' : 'No entries for this month.' }), undo || ''); return; }
       if (t.credit) {
         const from = purchasesFor(t, state.txns);
-        const bought = from.find(o => o.category && o.category !== NOT_EXPENSE);
+        const bought = from.find(o => o.category && !NOT_COUNTED.includes(o.category));
         const choose = category => {
           history.push({ ids: [t.id], key, rule: state.rules[key] });
           t.category = category; save(); render();
@@ -207,7 +217,7 @@
           el('div', { textContent: t.description || '(no description)' }),
           el('div', { className: 'muted', textContent: `${t.date} · ${t.source}` }),
           transfer && el('p', { className: 'warn', textContent: `Looks like a card bill or a transfer to yourself. If you also import where the money was spent, choose "${NOT_EXPENSE}".` })),
-        el('div', { className: 'cats' }, ...[...state.categories, NOT_EXPENSE].map(c =>
+        el('div', { className: 'cats' }, ...[...state.categories, ...NOT_COUNTED].map(c =>
           button(c, () => assign(c), transfer && c === NOT_EXPENSE ? 'suggested' : ''))),
         newCategory(),
         el('div', { className: 'row' }, el('label', {}, 'My share ₹ ', share), el('label', {}, similar, ' Same for similar entries')),
@@ -220,6 +230,7 @@
       const max = rows.length ? Math.max(rows[0][1], 1) : 1;
       view.append(el('div', { className: 'amount', textContent: rupees(s.totalExpense) }),
         el('p', { className: 'muted', textContent: `Total expense. Total debit ${rupees(s.totalDebit)}, difference ${rupees(s.totalDebit - s.totalExpense)}.${s.refunded ? ` Refunds subtracted: ${rupees(s.refunded)}.` : ''}` }),
+        s.invested ? el('p', { textContent: `Invested: ${rupees(s.invested)}, not counted as expense.` }) : '',
         s.pending ? el('p', { className: 'warn', textContent: `${s.pending} entries are not sorted yet.` }) : '',
         el('table', {}, ...rows.map(([c, v]) => {
           const bar = el('div', { className: 'bar' }); bar.style.width = Math.max(v / max * 100, 0) + '%';
@@ -228,7 +239,7 @@
       if (approved) view.append(el('p', { textContent: `Approved on ${approved.approvedOn}. This month is locked.` }),
         button('Reopen month', () => {
           if (!confirm('Reopen this month? Its saved totals are removed until you approve it again. You need its statements added here.')) return;
-          delete state.months[month()]; save(); render();
+          delete state.months[month()]; markInvestments(openOnes()); save(); render();
         }));
       else if (monthTxns().length) view.append(el('div', { className: 'row' }, button('Approve month', () => {
         if (today() <= `${month()}-20`) { say('This month is not over yet. Approve it from the 21st.'); return; }
@@ -254,7 +265,7 @@
         box.replaceChildren(el('table', {},
           el('tr', {}, el('th', { textContent: 'Category' }), ...y.keys.map(k => el('th', { className: 'num', textContent: names.format(new Date(k + '-01')) })), el('th', { className: 'num', textContent: 'Total' })),
           ...Object.entries(y.byCategory).sort((a, b) => sum(b[1]) - sum(a[1])).map(([c, v]) => line(c, v)),
-          line('All', y.totals, 'th')));
+          line('All', y.totals, 'th'), sum(y.invested) ? line('Invested (not counted)', y.invested) : ''));
       };
       pick.onchange = draw; draw();
       view.append(el('label', {}, 'Year ', pick), box);
@@ -262,7 +273,7 @@
     all() {
       const list = monthTxns().filter(t => t.debit > 0 || refundCandidate(t, state.txns)).sort((a, b) => a.date.localeCompare(b.date));
       view.append(el('table', {}, ...list.map(t => {
-        const select = el('select', {}, ...['', ...state.categories, NOT_EXPENSE].map(c => el('option', { value: c, textContent: c || 'Not sorted' })));
+        const select = el('select', {}, ...['', ...state.categories, ...NOT_COUNTED].map(c => el('option', { value: c, textContent: c || 'Not sorted' })));
         select.value = t.category || '';
         select.disabled = locked(t);
         select.onchange = () => { if (select.value) t.category = select.value; else delete t.category; save(); render(); };
@@ -275,7 +286,7 @@
     },
     rules() {
       const text = el('input', { placeholder: 'Name begins with…', required: true });
-      const pick = el('select', {}, ...[...state.categories, NOT_EXPENSE].map(c => el('option', { textContent: c })));
+      const pick = el('select', {}, ...[...state.categories, ...NOT_COUNTED].map(c => el('option', { textContent: c })));
       const form = el('form', { className: 'row' }, text, el('span', { textContent: 'goes to' }), pick, el('button', { textContent: 'Add rule', className: 'primary' }));
       form.onsubmit = e => {
         e.preventDefault();
@@ -312,7 +323,7 @@
           const box = el('input', { value: c });
           const done = () => {
             const next = box.value.trim();
-            if (next && next !== c && next !== NOT_EXPENSE && !state.categories.includes(next)) {
+            if (next && next !== c && !NOT_COUNTED.includes(next) && !state.categories.includes(next)) {
               state.categories[state.categories.indexOf(c)] = next; move(c, next); save();
             }
             render();

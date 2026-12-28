@@ -83,7 +83,7 @@ function dataFile({ get, set, absorb, say, changed }) {
       return list;
     },
     start: attempt(async () => {
-      if (!supported) return;
+      if (!supported) return changed();
       if (desktop) return connect(fixed, false);
       handle = await remembered().catch(() => null) || null;
       if (handle && await handle.queryPermission({ mode: 'readwrite' }) === 'granted') await connect(handle, false);

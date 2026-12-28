@@ -4,6 +4,9 @@
   const DEFAULT_CATEGORIES = ['Danger', 'Leisure', 'Social Life', 'Office Food', 'Uber/OLA', 'Petrol',
     'UPI Lite', 'Bills', 'Family Expenses', 'Necessity', 'Self Investment', 'Unaccounted'];
   const NOT_EXPENSE = 'Not an expense';
+  const INVESTMENT = 'Investment';
+  // Built-in choices that never add to the expense total.
+  const NOT_COUNTED = [NOT_EXPENSE, INVESTMENT];
   const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
 
   function iso(y, m, d) {
@@ -117,7 +120,12 @@
   }
 
   // Same payee gives the same key even though reference numbers differ.
-  const ruleKey = d => String(d).toLowerCase().replace(/\S*\d{4,}\S*?(?=[-\/ ]|$)/g, '').replace(/\d+/g, '').replace(/[^a-z@]+/g, ' ').trim();
+  const letters = s => s.replace(/\d+/g, '').replace(/[^a-z@]+/g, ' ').trim();
+  // If dropping the reference number leaves nothing (one long code), use the letters before its first digit.
+  const ruleKey = d => {
+    const s = String(d).toLowerCase();
+    return letters(s.replace(/\S*\d{4,}\S*?(?=[-\/ ]|$)/g, '')) || letters(s.split(/\d/)[0]);
+  };
 
   const looksLikeTransfer = d => /own account|credit ?card|cc ?(bill|payment)|cred ?club|billdesk.*card|payment received|autopay.*card/i.test(d);
 
@@ -129,6 +137,16 @@
       if (t.category || !t.debit) continue;
       const bill = t.description.match(/^Credit card bill payment (\d{4})$/);
       if (t.description.startsWith('Transfer to own account') || (bill && cards.has(bill[1]))) { t.category = NOT_EXPENSE; marked++; }
+    }
+    return marked;
+  }
+
+  // SIPs through HDFC InvestNow are investments. Each is tagged once, so a later change by hand stays.
+  function markInvestments(txns) {
+    let marked = 0;
+    for (const t of txns) {
+      if (t.sip || !t.debit || !/^INVESTNOW/i.test(t.description)) continue;
+      t.sip = true; t.category = INVESTMENT; marked++;
     }
     return marked;
   }
@@ -153,7 +171,7 @@
     keys.forEach((k, i) => {
       for (const [c, v] of Object.entries(months[k].byCategory)) (byCategory[c] = byCategory[c] || keys.map(() => 0))[i] = v;
     });
-    return { keys, byCategory, totals: keys.map(k => months[k].totalExpense) };
+    return { keys, byCategory, totals: keys.map(k => months[k].totalExpense), invested: keys.map(k => months[k].invested || 0) };
   }
 
   // Your own rules: a name beginning with this text goes to that category. The longest match wins.
@@ -181,11 +199,12 @@
     const month_ = txns.filter(t => monthOf(t) === month);
     const inMonth = month_.filter(t => t.debit > 0);
     const byCategory = {};
-    let totalDebit = 0, totalExpense = 0, pending = 0;
+    let totalDebit = 0, totalExpense = 0, invested = 0, pending = 0;
     for (const t of inMonth) {
       totalDebit += t.debit;
       if (!t.category) { pending++; continue; }
-      if (t.category === NOT_EXPENSE) continue;
+      if (t.category === INVESTMENT) invested += spent(t);
+      if (NOT_COUNTED.includes(t.category)) continue;
       byCategory[t.category] = (byCategory[t.category] || 0) + spent(t);
       totalExpense += spent(t);
     }
@@ -193,14 +212,15 @@
     for (const t of month_) {
       if (!refundCandidate(t, txns)) continue;
       if (!t.category) { pending++; continue; }
-      if (t.category === NOT_EXPENSE) continue;
+      if (t.category === INVESTMENT) invested -= t.credit;
+      if (NOT_COUNTED.includes(t.category)) continue;
       byCategory[t.category] = (byCategory[t.category] || 0) - t.credit;
       totalExpense -= t.credit;
       refunded += t.credit;
     }
-    return { byCategory, totalDebit, totalExpense, refunded, pending };
+    return { byCategory, totalDebit, totalExpense, invested, refunded, pending };
   }
 
-  const api = { DEFAULT_CATEGORIES, NOT_EXPENSE, parseDate, parseAmount, parseRows, detectFormat, readStatement, textRows, ruleKey, looksLikeTransfer, markTransfers, refundCandidate, purchasesFor, applyPatterns, yearly, shift, cycleOf, monthOf, spent, summarise };
+  const api = { DEFAULT_CATEGORIES, NOT_EXPENSE, INVESTMENT, NOT_COUNTED, parseDate, parseAmount, parseRows, detectFormat, readStatement, textRows, ruleKey, looksLikeTransfer, markTransfers, markInvestments, refundCandidate, purchasesFor, applyPatterns, yearly, shift, cycleOf, monthOf, spent, summarise };
   if (typeof module !== 'undefined') module.exports = api; else root.Core = api;
 })(this);
