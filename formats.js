@@ -36,7 +36,8 @@
     if (!/HDFC Bank Cards/i.test(text) || !text.includes('~|~')) return null;
     const lines = text.split(/\r?\n/).map(l => l.replace(/[,\s]+$/, '').split('~|~').map(c => c.trim()));
     const card = text.match(/Card No:[\dX ]*(\d{4})/i);
-    const rows = [['HDFC Bank Cards', card ? card[1] : ''], CARD_HEADER];
+    const stated = text.match(/Statement Date~\|~(\d\d)\/(\d\d)\/(\d{4})/i);
+    const rows = [['HDFC Bank Cards', card ? card[1] : '', stated ? stated[3] + '-' + stated[2] : ''], CARD_HEADER];
     let columns = null;
     lines.forEach((cell, i) => {
       if (cell.includes('DATE') && cell.includes('AMT')) columns = ['DATE', 'Description', 'AMT', 'Debit /Credit'].map(n => cell.indexOf(n));
@@ -108,6 +109,8 @@
     fromText: hdfcCardText,
     // The last four digits keep two cards apart.
     source: rows => ('HDFC card ' + rows[0][1]).trim(),
+    // Card purchases count in the month the statement is dated, so none arrive after that month is closed.
+    month: rows => rows[0][2] || null,
     clean: d => d.replace(/\s*\(Ref#[^)]*\)/i, '').replace(/\s+/g, ' ').trim(),
     totals(rows) {
       const r = rows.find(x => x && x[0] === 'Summary');

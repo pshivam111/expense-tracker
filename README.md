@@ -16,7 +16,7 @@ Statements are recognised automatically. So far: SBI account statement (Excel), 
 Transfers to your own accounts are marked "Not an expense" on import, as are payments of a card whose statement you have added. You can change any of them under All entries.
 
 ## Every month
-Add the statements, sort, then **Approve month** on the Summary tab. An approved month is locked and counts in the Year tab.
+Add the statements, sort, then **Approve month** on the Summary tab. An approved month is locked and counts in the Year tab. Card purchases count in the month of their statement date, so a statement dated 20 December belongs to December.
 
 ## Test
     node tests/core.test.js

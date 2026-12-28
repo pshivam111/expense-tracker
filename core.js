@@ -94,12 +94,17 @@
     const format = detectFormat(rows);
     if (!format) return null;
     const { txns, error } = parseRows(rows, format.source ? format.source(rows) : format.id);
-    for (const t of txns) t.description = format.clean(t.description, rows);
+    const month = format.month && format.month(rows);
+    for (const t of txns) {
+      t.description = format.clean(t.description, rows);
+      if (month) t.month = month;
+    }
     const printed = format.totals(rows);
     const sum = key => txns.reduce((a, t) => a + t[key], 0);
     const matches = printed && ['debit', 'credit'].every(k => Math.abs(sum(k) - parseAmount(printed[k])) < 0.01);
     // A file is imported only if every check passes, so a changed layout can't slip in half read.
     const problem = !txns.length ? 'no transactions could be read from it'
+      : format.month && !month ? 'its statement date is missing'
       : !printed ? "the statement's totals section is missing"
       : !matches ? 'the transactions read do not add up to the totals printed in it' : null;
     return { format, txns, problem };
@@ -153,8 +158,11 @@
 
   const spent = t => t.share ?? t.debit;
 
+  // The month an entry counts in: the statement's for cards, otherwise the day it happened.
+  const monthOf = t => t.month || t.date.slice(0, 7);
+
   function summarise(txns, month) {
-    const month_ = txns.filter(t => t.date.startsWith(month));
+    const month_ = txns.filter(t => monthOf(t) === month);
     const inMonth = month_.filter(t => t.debit > 0);
     const byCategory = {};
     let totalDebit = 0, totalExpense = 0, pending = 0;
@@ -177,6 +185,6 @@
     return { byCategory, totalDebit, totalExpense, refunded, pending };
   }
 
-  const api = { DEFAULT_CATEGORIES, NOT_EXPENSE, parseDate, parseAmount, parseRows, detectFormat, readStatement, textRows, ruleKey, looksLikeTransfer, markTransfers, refundCandidate, purchasesFor, yearly, spent, summarise };
+  const api = { DEFAULT_CATEGORIES, NOT_EXPENSE, parseDate, parseAmount, parseRows, detectFormat, readStatement, textRows, ruleKey, looksLikeTransfer, markTransfers, refundCandidate, purchasesFor, yearly, monthOf, spent, summarise };
   if (typeof module !== 'undefined') module.exports = api; else root.Core = api;
 })(this);

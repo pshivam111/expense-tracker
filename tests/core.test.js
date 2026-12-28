@@ -51,7 +51,7 @@ assert.deepEqual(h.txns.map(t => [t.description, t.debit, t.credit]), [['Transfe
 assert.equal(h.problem, null);
 assert.equal(C.textRows('some other file'), null);
 const cardTxt = ['Name~|~TEST USER ,,,', 'Opening Bal~|~-~|~Payment / Credit~|~+~|~Purchases / Debits~|~+~|~Finance Charges~|~=~|~Total Dues ,,,',
-  '100.00~|~-~|~100.00~|~+~|~1,250.00~|~+~|~0.00~|~=~|~1,250,,,', 'Card No: 0000 0000 XXXX 9999 ,,,',
+  '100.00~|~-~|~100.00~|~+~|~1,250.00~|~+~|~0.00~|~=~|~1,250,,,', 'Card No: 0000 0000 XXXX 9999 ,,,', 'Statement Date~|~20/12/2026 ,,,',
   'Transaction type~|~Primary / Addon Customer Name~|~DATE~|~Description~|~AMT~|~Debit /Credit~|~REWARDS~|~,,,',
   'Domestic~|~TEST USER ~|~20/11/2026 09:28:35~|~TEST SHOP PUNE ~|~1,250.00~|~~|~+ 4~|~,,,',
   'Domestic~|~TEST USER ~|~21/11/2026 10:00:00~|~CREDIT CARD PAYMENT Net Banking (Ref# 0001)~|~100.00~|~Cr~|~~|~,,,', 'HDFC Bank Cards Division'].join('\r\n');
@@ -60,6 +60,8 @@ assert.equal(k.format.id, 'HDFC card');
 assert.deepEqual(k.txns.map(t => [t.source, t.description, t.debit, t.credit]),
   [['HDFC card 9999', 'TEST SHOP PUNE', 1250, 0], ['HDFC card 9999', 'CREDIT CARD PAYMENT Net Banking', 0, 100]]);
 assert.equal(k.problem, null);
+assert.deepEqual(k.txns.map(C.monthOf), ['2026-12', '2026-12']);
+assert.match(C.readStatement(C.textRows(cardTxt.replace('Statement Date', 'Date'))).problem, /statement date/);
 assert.equal(F.length, 3);
 const own = C.readStatement([['Mr. TEST  USER\r\nx@example.com', 'State Bank of India'], rows[1],
   ['05/11/2026', ' WDL TFR   UPI/DR/333333333333/TEST U/HDFC/x@y/NO R   0000000000000 AT 00000 SOMEWHERE', '', '10.00', '', '1.00'],

@@ -1,5 +1,5 @@
 (function () {
-  const { DEFAULT_CATEGORIES, NOT_EXPENSE, readStatement, textRows, ruleKey, looksLikeTransfer, markTransfers, refundCandidate, purchasesFor, yearly, spent, summarise } = Core;
+  const { DEFAULT_CATEGORIES, NOT_EXPENSE, readStatement, textRows, ruleKey, looksLikeTransfer, markTransfers, refundCandidate, purchasesFor, yearly, monthOf, spent, summarise } = Core;
   const KEY = 'expense-tracker-v1';
   const fresh = () => ({ categories: [...DEFAULT_CATEGORIES], txns: [], rules: {}, months: {} });
   let state = fresh();
@@ -40,8 +40,8 @@
   }
   const button = (text, onclick, className = '') => el('button', { type: 'button', textContent: text, onclick, className });
   const month = () => $('month').value;
-  const monthTxns = () => state.txns.filter(t => t.date.startsWith(month()));
-  const locked = t => !!state.months[t.date.slice(0, 7)];
+  const monthTxns = () => state.txns.filter(t => monthOf(t) === month());
+  const locked = t => !!state.months[monthOf(t)];
   const pendingTxns = () => state.months[month()] ? [] : monthTxns().filter(t => !t.category && (t.debit > 0 || refundCandidate(t, state.txns))).sort((a, b) => a.date.localeCompare(b.date));
   const addCategory = name => { if (name && name !== NOT_EXPENSE && !state.categories.includes(name)) state.categories.push(name); };
 
@@ -70,7 +70,11 @@
           const ids = new Set(state.txns.map(t => t.id));
           let added = 0;
           for (const t of res.txns) {
-            if (ids.has(t.id)) continue;
+            if (ids.has(t.id)) {
+              const old = state.txns.find(x => x.id === t.id);
+              if (t.month && !locked(old) && !locked(t)) old.month = t.month;
+              continue;
+            }
             if (locked(t)) { late++; continue; }
             if (state.rules[ruleKey(t.description)] && t.debit) t.category = state.rules[ruleKey(t.description)];
             state.txns.push(t); added++;
@@ -85,7 +89,7 @@
     if (late) notes.push(`${late} entries were left out because their month is already approved.`);
     const marked = markTransfers(state.txns.filter(t => !locked(t)));
     if (marked) notes.push(`${marked} transfers to yourself and card bill payments marked "${NOT_EXPENSE}".`);
-    const latest = state.txns.map(t => t.date.slice(0, 7)).sort().pop();
+    const latest = state.txns.map(monthOf).sort().pop();
     if (latest && !monthTxns().length) $('month').value = latest;
     save(); render();
     const refused = rejected.length ? `Not imported, because the file does not meet the matching criteria:\n${rejected.join('\n')}` : '';
