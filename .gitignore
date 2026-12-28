@@ -4,3 +4,7 @@
 *.xlsx
 *.pdf
 expense-backup*.json
+
+# your own data stays on your computer
+data/*
+!data/README.txt

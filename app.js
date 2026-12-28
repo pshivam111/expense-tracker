@@ -11,9 +11,22 @@
   const rupees = n => '₹' + n.toLocaleString('en-IN', { maximumFractionDigits: 2 });
   const say = text => { $('msg').textContent = text; };
   function save() {
+    state.savedAt = Date.now();
+    file.write();
     try { localStorage.setItem(KEY, JSON.stringify(state)); }
     catch (e) { say('Could not save in this browser. Download a backup from Categories.'); }
   }
+  const file = dataFile({
+    get: () => state,
+    set: data => {
+      state = { ...fresh(), ...data }; history = [];
+      try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {}
+      const latest = state.txns.map(t => t.date.slice(0, 7)).sort().pop();
+      if (latest) $('month').value = latest;
+    },
+    say,
+    changed: () => render(),
+  });
   function el(tag, props = {}, ...kids) {
     const e = Object.assign(document.createElement(tag), props);
     e.append(...kids.filter(k => k !== null && k !== false));
@@ -220,6 +233,8 @@
   function render() {
     say('');
     view.replaceChildren();
+    $('storage').replaceChildren(el('span', { className: 'muted', textContent: file.status() }),
+      ...file.actions().map(([text, run]) => button(text, run)));
     $('tabs').hidden = !state.setupDone;
     if (!state.setupDone) { setup(); return; }
     views[tab]();
@@ -230,4 +245,5 @@
   $('month').value = new Date().toISOString().slice(0, 7);
   $('month').onchange = () => { history = []; render(); };
   render();
+  file.start();
 })();
