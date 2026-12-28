@@ -1,5 +1,6 @@
 // Pure logic: parsing statements and summarising. No DOM here, so it can be tested with node.
 (function (root) {
+  const FORMATS = typeof module !== 'undefined' ? require('./formats.js') : root.FORMATS;
   const DEFAULT_CATEGORIES = ['Danger', 'Leisure', 'Social Life', 'Office Food', 'Uber/OLA', 'Petrol',
     'UPI Lite', 'Bills', 'Family Expenses', 'Necessity', 'Self Investment', 'Unaccounted'];
   const NOT_EXPENSE = 'Not an expense';
@@ -82,6 +83,24 @@
     return { txns };
   }
 
+  function detectFormat(rows) {
+    const top = rows.slice(0, 60).map(r => (r || []).map(c => String(c ?? '').trim()));
+    return FORMATS.find(f => top.some(r => f.header.every((h, i) => (r[i] || '').toLowerCase() === h)) &&
+      top.some(r => r.some(c => f.marker.test(c)))) || null;
+  }
+
+  // Recognise the statement, read it, and check the result against its printed totals.
+  function readStatement(rows) {
+    const format = detectFormat(rows);
+    if (!format) return null;
+    const { txns, error } = parseRows(rows, format.id);
+    for (const t of txns) t.description = format.clean(t.description);
+    const printed = format.totals(rows);
+    const sum = key => txns.reduce((a, t) => a + t[key], 0);
+    const matches = printed && ['debit', 'credit'].every(k => Math.abs(sum(k) - parseAmount(printed[k])) < 0.01);
+    return { format, txns, error, matches: printed ? matches : null };
+  }
+
   // Same payee gives the same key even though reference numbers differ.
   const ruleKey = d => String(d).toLowerCase().replace(/\S*\d{4,}\S*?(?=[-\/ ]|$)/g, '').replace(/\d+/g, '').replace(/[^a-z@]+/g, ' ').trim();
 
@@ -110,6 +129,6 @@
     return { byCategory, totalDebit, totalExpense, pending };
   }
 
-  const api = { DEFAULT_CATEGORIES, NOT_EXPENSE, parseDate, parseAmount, parseRows, ruleKey, looksLikeTransfer, possibleDuplicate, spent, summarise };
+  const api = { DEFAULT_CATEGORIES, NOT_EXPENSE, parseDate, parseAmount, parseRows, detectFormat, readStatement, ruleKey, looksLikeTransfer, possibleDuplicate, spent, summarise };
   if (typeof module !== 'undefined') module.exports = api; else root.Core = api;
 })(this);

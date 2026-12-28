@@ -1,5 +1,5 @@
 (function () {
-  const { DEFAULT_CATEGORIES, NOT_EXPENSE, parseRows, ruleKey, looksLikeTransfer, possibleDuplicate, spent, summarise } = Core;
+  const { DEFAULT_CATEGORIES, NOT_EXPENSE, readStatement, ruleKey, looksLikeTransfer, possibleDuplicate, spent, summarise } = Core;
   const KEY = 'expense-tracker-v1';
   const fresh = () => ({ categories: [...DEFAULT_CATEGORIES], txns: [], rules: {} });
   let state = fresh();
@@ -25,29 +25,28 @@
   const pendingTxns = () => monthTxns().filter(t => !t.category && t.debit > 0).sort((a, b) => a.date.localeCompare(b.date));
   const addCategory = name => { if (name && name !== NOT_EXPENSE && !state.categories.includes(name)) state.categories.push(name); };
 
-  async function importFiles(files, source) {
+  async function importFiles(files) {
     const notes = [];
     for (const file of files) {
       try {
-        // raw: keep CSV text as written, otherwise 04/09/2025 is read month-first.
+        // raw: keep text as written, otherwise 04/09/2025 is read month-first.
         const book = XLSX.read(await file.arrayBuffer(), { type: 'array', raw: true });
-        let added = 0, skipped = 0, error = '';
-        const names = book.SheetNames.length > 1
-          ? (prompt(`${file.name} has several tabs. Type the one to import:\n${book.SheetNames.join(', ')}`) || '').split(',').map(s => s.trim())
-          : book.SheetNames;
-        for (const name of names) {
-          if (!book.Sheets[name]) { error = `No tab called "${name}".`; continue; }
-          const res = parseRows(XLSX.utils.sheet_to_json(book.Sheets[name], { header: 1, raw: true, defval: '' }), source);
-          if (res.error) error = res.error;
+        let recognised = false;
+        for (const name of book.SheetNames) {
+          const res = readStatement(XLSX.utils.sheet_to_json(book.Sheets[name], { header: 1, raw: true, defval: '' }));
+          if (!res) continue;
+          recognised = true;
           const ids = new Set(state.txns.map(t => t.id));
+          let added = 0;
           for (const t of res.txns) {
-            if (ids.has(t.id)) { skipped++; continue; }
-            if (t.category) addCategory(t.category);
-            else if (state.rules[ruleKey(t.description)]) t.category = state.rules[ruleKey(t.description)];
+            if (ids.has(t.id)) continue;
+            if (state.rules[ruleKey(t.description)] && t.debit) t.category = state.rules[ruleKey(t.description)];
             state.txns.push(t); added++;
           }
+          const check = res.matches === null ? '' : res.matches ? ' Totals match the statement.' : ' WARNING: totals do not match the statement.';
+          notes.push(`${file.name}: ${res.format.name}. ${added} added, ${res.txns.length - added} already there.${check}`);
         }
-        notes.push(`${file.name}: ${added} added, ${skipped} already there. ${error}`);
+        if (!recognised) notes.push(`${file.name}: not recognised. So far the app reads: ${FORMATS.map(f => f.name).join(', ')}.`);
       } catch (e) {
         notes.push(`${file.name}: could not be read (${e.message}). If it has a password, save a copy without one.`);
       }
@@ -59,12 +58,11 @@
 
   const views = {
     import() {
-      const source = el('select', { id: 'source' }, ...['SBI', 'HDFC', 'Credit card', 'UPI', 'Other'].map(s => el('option', { textContent: s })));
-      const file = el('input', { type: 'file', multiple: true, accept: '.csv,.xls,.xlsx,.txt' });
-      file.onchange = () => importFiles([...file.files], source.value);
-      view.append(el('p', { textContent: 'Choose where the statement is from, then pick the Excel or CSV file. PDF is not supported yet.' }),
-        el('div', { className: 'row' }, el('label', {}, 'Source ', source), file),
-        el('p', { className: 'muted', textContent: 'Your data stays in this browser. Nothing is uploaded.' }));
+      const file = el('input', { type: 'file', multiple: true, accept: '.csv,.xls,.xlsx' });
+      file.onchange = () => importFiles([...file.files]);
+      view.append(el('p', { textContent: 'Pick your statement files. The app works out which bank each one is from.' }),
+        el('div', { className: 'row' }, file),
+        el('p', { className: 'muted', textContent: `Recognised so far: ${FORMATS.map(f => f.name).join(', ')}. Your data stays in this browser.` }));
     },
     sort() {
       const list = pendingTxns(), t = list[0];

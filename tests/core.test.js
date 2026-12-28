@@ -23,4 +23,17 @@ assert.equal(C.ruleKey('UPI-CAFE-1234567'), C.ruleKey('UPI-CAFE-7654321'));
 const a = { source: 'SBI', date: '2025-09-04', debit: 150 }, b = { source: 'UPI', date: '2025-09-04', debit: 150 };
 assert.equal(C.possibleDuplicate(a, [a, b]), b);
 assert.ok(C.parseRows([['nothing']], 'SBI').error);
+const F = require('../formats.js');
+const rows = [['Mr. TEST USER', 'State Bank of India'], ['Date', 'Details', 'Ref No/Cheque No', 'Debit', 'Credit', 'Balance'],
+  ['03/11/2026', ' WDL TFR   UPI/DR/111111111111/TEST CAF/BARB/abc\r\n 123/Lunch   0000000000000 AT 00000 SOMEWHERE', '', '253.00', '', '747.00'],
+  ['04/11/2026', ' DEP TFR   UPI/CR/222222222222/A FRIEND/HDFC/x@y/NO R   0000000000000 AT 00000 SOMEWHERE', '', '', '100.00', '847.00'],
+  ['', '', '', '', '', ''], ['Brought Forward', 'Dr Count', 'Cr Count', 'Total Debits (Rs)', 'Total Credits (Rs)', 'Closing Balance'],
+  ['1,000.00CR', '1', '1', '253.00', '100.00', '847.00CR']];
+const st = C.readStatement(rows);
+assert.equal(st.format.id, 'SBI');
+assert.deepEqual(st.txns.map(t => [t.date, t.description, t.debit, t.credit]),
+  [['2026-11-03', 'UPI TEST CAF - Lunch', 253, 0], ['2026-11-04', 'UPI A FRIEND', 0, 100]]);
+assert.equal(st.matches, true);
+assert.equal(C.readStatement([['Date', 'Narration', 'Withdrawal Amt.']]), null);
+assert.equal(F.length, 1);
 console.log('all tests passed');
