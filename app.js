@@ -59,6 +59,13 @@
   const pendingTxns = () => state.months[month()] ? [] : monthTxns().filter(t => !t.category && (t.debit > 0 || refundCandidate(t, state.txns))).sort((a, b) => a.date.localeCompare(b.date));
   const addCategory = name => { if (name && name !== NOT_EXPENSE && !state.categories.includes(name)) state.categories.push(name); };
 
+  function progress(left) {
+    const total = monthTxns().filter(t => t.debit > 0 || refundCandidate(t, state.txns)).length;
+    return el('div', { className: 'progress' },
+      el('progress', { max: total, value: total - left }),
+      el('span', { className: 'muted', textContent: `${total - left} of ${total} sorted` }));
+  }
+
   function newCategory() {
     const name = el('input', { placeholder: 'New category' });
     const form = el('form', { className: 'row' }, name, el('button', { textContent: '+ Add category' }));
@@ -162,9 +169,9 @@
           t.category = category; save(); render();
         };
         view.append(
-          el('p', { className: 'muted', textContent: `${list.length} left` }),
+          progress(list.length),
           el('div', { className: 'card' },
-            el('div', { className: 'amount', textContent: '+ ' + rupees(t.credit) }),
+            el('div', { className: 'amount money-back', textContent: '+ ' + rupees(t.credit) }),
             el('div', { textContent: t.description || '(no description)' }),
             el('div', { className: 'muted', textContent: `${t.date} · ${t.source}` }),
             ...from.map(o => el('div', { textContent: `May be from: ${rupees(o.debit)} on ${o.date} (${o.category || 'not sorted yet'}). You would have paid ${rupees(o.debit - t.credit)} in the end.` })),
@@ -188,7 +195,7 @@
       }
       const transfer = looksLikeTransfer(t.description);
       view.append(
-        el('p', { className: 'muted', textContent: `${list.length} left` }),
+        progress(list.length),
         el('div', { className: 'card' },
           el('div', { className: 'amount', textContent: rupees(t.debit) }),
           el('div', { textContent: t.description || '(no description)' }),

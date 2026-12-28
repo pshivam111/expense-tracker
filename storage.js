@@ -62,7 +62,7 @@ function dataFile({ get, set, absorb, say, changed }) {
 
   return {
     supported, write,
-    status: () => ready ? `Classifications saved to ${handle.name}` : handle ? `${handle.name} is not connected` : 'Classifications are in this browser only',
+    status: () => ready ? `Saved to ${handle.name}` : handle ? `${handle.name} is not connected` : 'Not saved to a file yet',
     actions() {
       if (!supported || desktop) return [];
       const list = [];
