@@ -82,4 +82,7 @@ assert.deepEqual([net.totalExpense, net.byCategory.Bills, net.refunded, net.pend
 assert.deepEqual(C.purchasesFor(money[1], money), [money[0]]);
 const y = C.yearly({ '2026-02': { byCategory: { Petrol: 5 }, totalExpense: 5 }, '2026-01': { byCategory: { Bills: 10 }, totalExpense: 10 }, '2025-01': { byCategory: {}, totalExpense: 0 } }, '2026');
 assert.deepEqual(y, { keys: ['2026-01', '2026-02'], byCategory: { Bills: [10, 0], Petrol: [0, 5] }, totals: [10, 5] });
+const p = [{ description: 'UPI Hotel sa', debit: 5 }, { description: 'UPI-Hotel Annex', debit: 5 }, { description: 'UPI Other', debit: 5 }];
+assert.equal(C.applyPatterns(p, [{ text: 'hotel', category: 'Office Food' }, { text: 'Hotel Annex', category: 'Leisure' }]), 2);
+assert.deepEqual(p.map(t => t.category), ['Office Food', 'Leisure', undefined]);
 console.log('all tests passed');

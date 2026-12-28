@@ -23,6 +23,9 @@ Transfers to your own accounts are marked "Not an expense" on import, as are pay
 ## Every month
 A month runs from the 21st to the 20th, matching the card billing cycle. On or after the 21st, add the statements, sort, then **Approve month** on the Summary tab. An approved month is locked and counts in the Year tab. Card purchases count in the month of their statement date. Bank entries count by date, so you can add two calendar-month statements and each entry lands in the right month.
 
+## Rules
+On the Rules tab, say that names beginning with some text go to a category. The app also remembers how you sorted a payee.
+
 ## Test
     node tests/core.test.js
 

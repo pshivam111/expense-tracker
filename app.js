@@ -1,12 +1,13 @@
 (function () {
-  const { DEFAULT_CATEGORIES, NOT_EXPENSE, readStatement, textRows, ruleKey, looksLikeTransfer, markTransfers, refundCandidate, purchasesFor, yearly, shift, cycleOf, monthOf, spent, summarise } = Core;
+  const { DEFAULT_CATEGORIES, NOT_EXPENSE, readStatement, textRows, ruleKey, looksLikeTransfer, markTransfers, refundCandidate, purchasesFor, applyPatterns, yearly, shift, cycleOf, monthOf, spent, summarise } = Core;
   const KEY = 'expense-tracker-v1';
-  const fresh = () => ({ categories: [...DEFAULT_CATEGORIES], txns: [], rules: {}, months: {} });
+  const fresh = () => ({ categories: [...DEFAULT_CATEGORIES], txns: [], rules: {}, patterns: [], months: {} });
   let state = fresh();
   try { state = { ...state, ...JSON.parse(localStorage.getItem(KEY)) }; } catch (e) {}
   let tab = 'import', history = [];
 
-  const stamp = () => JSON.stringify([state.categories, state.rules, state.months, state.txns]);
+  const openOnes = () => state.txns.filter(t => !locked(t));
+  const stamp = () => JSON.stringify([state.categories, state.rules, state.patterns, state.months, state.txns]);
   // Add months and entries that the file has and this browser lacks.
   function absorb({ months, txns }) {
     state.months = { ...months, ...state.months };
@@ -30,8 +31,8 @@
     absorb,
     get: () => state,
     // Only classifications come from the file; the transactions in this browser stay.
-    set: ({ categories, rules, months, txns, changedAt }) => {
-      Object.assign(state, { categories, rules, changedAt, setupDone: true, months: { ...state.months, ...months } }); history = [];
+    set: ({ categories, rules, patterns, months, txns, changedAt }) => {
+      Object.assign(state, { categories, rules, changedAt, setupDone: true, patterns: patterns || state.patterns, months: { ...state.months, ...months } }); history = [];
       // The file's version of an open entry carries your latest sorting.
       const fromFile = new Map((txns || []).map(t => [t.id, t]));
       state.txns = state.txns.map(t => !locked(t) && fromFile.get(t.id) || t);
@@ -97,7 +98,6 @@
               continue;
             }
             if (locked(t)) { late++; continue; }
-            if (state.rules[ruleKey(t.description)] && t.debit) t.category = state.rules[ruleKey(t.description)];
             state.txns.push(t); added++;
           }
           notes.push(`${file.name}: ${res.format.name}. ${added} added, ${res.txns.length - added} already there. Totals match the statement.`);
@@ -108,7 +108,12 @@
       }
     }
     if (late) notes.push(`${late} entries were left out because their month is already approved.`);
-    const marked = markTransfers(state.txns.filter(t => !locked(t)));
+    const marked = markTransfers(openOnes());
+    const byRule = applyPatterns(openOnes(), state.patterns);
+    if (byRule) notes.push(`${byRule} sorted by your rules.`);
+    let learned = 0;
+    for (const t of openOnes()) if (!t.category && t.debit && state.rules[ruleKey(t.description)]) { t.category = state.rules[ruleKey(t.description)]; learned++; }
+    if (learned) notes.push(`${learned} sorted the way you sorted them before.`);
     if (marked) notes.push(`${marked} transfers to yourself and card bill payments marked "${NOT_EXPENSE}".`);
     const latest = state.txns.map(monthOf).sort().pop();
     if (latest && !monthTxns().length) $('month').value = latest;
@@ -138,6 +143,7 @@
         if (!chosen.length) { say('Pick at least one category.'); return; }
         state.txns.forEach(t => { if (!locked(t) && t.category && t.category !== NOT_EXPENSE && !chosen.includes(t.category)) delete t.category; });
         for (const k in state.rules) if (state.rules[k] !== NOT_EXPENSE && !chosen.includes(state.rules[k])) delete state.rules[k];
+        state.patterns = state.patterns.filter(p => p.category === NOT_EXPENSE || chosen.includes(p.category));
         state.categories = chosen; state.setupDone = true; save(); render();
       }, 'primary'));
   }
@@ -267,11 +273,28 @@
           })));
       })));
     },
+    rules() {
+      const text = el('input', { placeholder: 'Name begins with…', required: true });
+      const pick = el('select', {}, ...[...state.categories, NOT_EXPENSE].map(c => el('option', { textContent: c })));
+      const form = el('form', { className: 'row' }, text, el('span', { textContent: 'goes to' }), pick, el('button', { textContent: 'Add rule', className: 'primary' }));
+      form.onsubmit = e => {
+        e.preventDefault();
+        const value = text.value.trim();
+        if (!value) return;
+        state.patterns = [...state.patterns.filter(p => p.text.toLowerCase() !== value.toLowerCase()), { text: value, category: pick.value }];
+        const sorted = applyPatterns(openOnes(), state.patterns);
+        history = []; save(); render(); say(`Rule added. ${sorted} unsorted entries matched.`);
+      };
+      view.append(el('p', { textContent: 'Entries whose name begins with your text are sorted for you. "UPI" at the start is ignored. Change any of them under All entries.' }), form,
+        el('table', {}, ...state.patterns.map(p => el('tr', {}, el('td', { textContent: p.text }), el('td', { textContent: p.category }),
+          el('td', { className: 'num' }, button('Remove', () => { state.patterns = state.patterns.filter(x => x !== p); save(); render(); }))))));
+    },
     cats() {
       const name = el('input', { placeholder: 'New category' });
       const add = el('form', { className: 'row' }, name, el('button', { textContent: 'Add', className: 'primary' }));
       add.onsubmit = e => { e.preventDefault(); addCategory(name.value.trim()); save(); render(); };
       const move = (from, to) => {
+        state.patterns = state.patterns.map(p => p.category === from ? { ...p, category: to } : p).filter(p => p.category);
         state.txns.forEach(t => { if (!locked(t) && t.category === from) { if (to) t.category = to; else delete t.category; } });
         for (const k in state.rules) if (state.rules[k] === from) { if (to) state.rules[k] = to; else delete state.rules[k]; }
       };

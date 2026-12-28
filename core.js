@@ -156,6 +156,19 @@
     return { keys, byCategory, totals: keys.map(k => months[k].totalExpense) };
   }
 
+  // Your own rules: a name beginning with this text goes to that category. The longest match wins.
+  const nameOf = d => String(d).replace(/^UPI[- ]+/i, '').trim().toLowerCase();
+  function applyPatterns(txns, patterns) {
+    const ordered = [...patterns].sort((a, b) => b.text.length - a.text.length);
+    let sorted = 0;
+    for (const t of txns) {
+      if (t.category || !t.debit) continue;
+      const hit = ordered.find(p => nameOf(t.description).startsWith(nameOf(p.text)));
+      if (hit) { t.category = hit.category; sorted++; }
+    }
+    return sorted;
+  }
+
   const spent = t => t.share ?? t.debit;
 
   const shift = (month, by) => { const [y, m] = month.split('-').map(Number); return new Date(Date.UTC(y, m - 1 + by, 1)).toISOString().slice(0, 7); };
@@ -188,6 +201,6 @@
     return { byCategory, totalDebit, totalExpense, refunded, pending };
   }
 
-  const api = { DEFAULT_CATEGORIES, NOT_EXPENSE, parseDate, parseAmount, parseRows, detectFormat, readStatement, textRows, ruleKey, looksLikeTransfer, markTransfers, refundCandidate, purchasesFor, yearly, shift, cycleOf, monthOf, spent, summarise };
+  const api = { DEFAULT_CATEGORIES, NOT_EXPENSE, parseDate, parseAmount, parseRows, detectFormat, readStatement, textRows, ruleKey, looksLikeTransfer, markTransfers, refundCandidate, purchasesFor, applyPatterns, yearly, shift, cycleOf, monthOf, spent, summarise };
   if (typeof module !== 'undefined') module.exports = api; else root.Core = api;
 })(this);

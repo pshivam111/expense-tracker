@@ -26,8 +26,8 @@ function dataFile({ get, set, absorb, say, changed }) {
 
   function write() {
     if (!ready) return;
-    const { categories, rules, months, txns, changedAt } = get();
-    const target = handle, text = JSON.stringify({ categories, rules, months, txns, changedAt }, null, 1);
+    const { categories, rules, patterns, months, txns, changedAt } = get();
+    const target = handle, text = JSON.stringify({ categories, rules, patterns, months, txns, changedAt }, null, 1);
     queue = queue.then(async () => {
       const out = await target.createWritable();
       await out.write(text); await out.close();
