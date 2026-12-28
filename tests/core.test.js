@@ -37,7 +37,7 @@ assert.equal(st.matches, true);
 assert.equal(C.readStatement([['Date', 'Narration', 'Withdrawal Amt.']]), null);
 const line = (...c) => [8, 40, 16, 8, 18, 18, 18].map((w, i) => (c[i] || '').padEnd(w)).join('  ');
 const dash = line(...[8, 40, 16, 8, 18, 18, 18].map(w => '-'.repeat(w)));
-const txt = ['HDFC BANK Ltd.', 'MR      TEST USER', dash, line('Date', 'Narration'), dash, '',
+const txt = ['HDFC BANK Ltd.', 'MR      TEST USER', dash, line('Date', 'Narration', 'Chq./Ref.No.'), dash, '',
   line('02/12/26', 'UPI-TEST  USER-****ABCD@UPI-SBIN00005', '1', '02/12/26', '     4,000.00', '', '6,000.00'),
   line('', '17-111111111111-MONTHLY EXPENSES'),
   line('08/12/26', 'IB BILLPAY DR-HDFC97-000000XXXX1234', '2', '08/12/26', '     1,000.00', '', '5,000.00'),
@@ -49,5 +49,15 @@ assert.deepEqual(h.txns.map(t => [t.description, t.debit, t.credit]), [['Transfe
   ['Credit card bill payment 1234', 1000, 0], ['NEFT CR-SOMEONE', 0, 500]]);
 assert.equal(h.matches, true);
 assert.equal(C.textRows('some other file'), null);
-assert.equal(F.length, 2);
+const cardTxt = ['Name~|~TEST USER ,,,', 'Opening Bal~|~-~|~Payment / Credit~|~+~|~Purchases / Debits~|~+~|~Finance Charges~|~=~|~Total Dues ,,,',
+  '100.00~|~-~|~100.00~|~+~|~1,250.00~|~+~|~0.00~|~=~|~1,250,,,', 'Card No: 0000 0000 XXXX 9999 ,,,',
+  'Transaction type~|~Primary / Addon Customer Name~|~DATE~|~Description~|~AMT~|~Debit /Credit~|~REWARDS~|~,,,',
+  'Domestic~|~TEST USER ~|~20/11/2026 09:28:35~|~TEST SHOP PUNE ~|~1,250.00~|~~|~+ 4~|~,,,',
+  'Domestic~|~TEST USER ~|~21/11/2026 10:00:00~|~CREDIT CARD PAYMENT Net Banking (Ref# 0001)~|~100.00~|~Cr~|~~|~,,,', 'HDFC Bank Cards Division'].join('\r\n');
+const k = C.readStatement(C.textRows(cardTxt));
+assert.equal(k.format.id, 'HDFC card');
+assert.deepEqual(k.txns.map(t => [t.source, t.description, t.debit, t.credit]),
+  [['HDFC card 9999', 'TEST SHOP PUNE', 1250, 0], ['HDFC card 9999', 'CREDIT CARD PAYMENT Net Banking', 0, 100]]);
+assert.equal(k.matches, true);
+assert.equal(F.length, 3);
 console.log('all tests passed');

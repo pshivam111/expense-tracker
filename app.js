@@ -30,7 +30,7 @@
     for (const file of files) {
       try {
         // raw: keep text as written, otherwise 04/09/2025 is read month-first.
-        const text = /\.txt$/i.test(file.name) ? textRows(await file.text()) : null;
+        const text = /\.(txt|csv)$/i.test(file.name) ? textRows(await file.text()) : null;
         const book = text ? null : XLSX.read(await file.arrayBuffer(), { type: 'array', raw: true });
         const sheets = text ? [text] : book.SheetNames.map(n => XLSX.utils.sheet_to_json(book.Sheets[n], { header: 1, raw: true, defval: '' }));
         let recognised = false;

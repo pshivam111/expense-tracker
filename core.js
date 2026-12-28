@@ -93,7 +93,7 @@
   function readStatement(rows) {
     const format = detectFormat(rows);
     if (!format) return null;
-    const { txns, error } = parseRows(rows, format.id);
+    const { txns, error } = parseRows(rows, format.source ? format.source(rows) : format.id);
     for (const t of txns) t.description = format.clean(t.description, rows);
     const printed = format.totals(rows);
     const sum = key => txns.reduce((a, t) => a + t[key], 0);

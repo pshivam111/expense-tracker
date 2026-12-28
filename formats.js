@@ -6,7 +6,7 @@
 
   // HDFC's text download is a fixed-width table. The dashed line under the header gives the column positions.
   function hdfcText(text) {
-    if (!/HDFC BANK/i.test(text)) return null;
+    if (!/HDFC BANK/i.test(text) || !/Chq\.\/Ref\.No\./.test(text)) return null;
     const lines = text.split(/\r?\n/);
     const holder = lines.map(l => l.match(/^(?:MR|MRS|MS|MISS)\.? +(.+?)(?: {3,}|$)/)).find(Boolean);
     const rows = [['HDFC BANK', holder ? holder[1] : ''], HDFC_HEADER];
@@ -26,6 +26,27 @@
     const s = lines.findIndex(l => /Opening Balance +Debits +Credits/i.test(l));
     const figures = s < 0 ? null : lines.slice(s + 1).find(l => l.trim());
     if (figures) rows.push(['Summary'].concat(figures.trim().split(/ +/)));
+    return rows;
+  }
+
+  const CARD_HEADER = ['Date', 'Description', 'Amount', 'Type', 'Ref'];
+
+  // HDFC's card download is named .csv but separates its fields with ~|~ and does not quote amounts.
+  function hdfcCardText(text) {
+    if (!/HDFC Bank Cards/i.test(text) || !text.includes('~|~')) return null;
+    const lines = text.split(/\r?\n/).map(l => l.replace(/[,\s]+$/, '').split('~|~').map(c => c.trim()));
+    const card = text.match(/Card No:[\dX ]*(\d{4})/i);
+    const rows = [['HDFC Bank Cards', card ? card[1] : ''], CARD_HEADER];
+    let columns = null;
+    lines.forEach((cell, i) => {
+      if (cell.includes('DATE') && cell.includes('AMT')) columns = ['DATE', 'Description', 'AMT', 'Debit /Credit'].map(n => cell.indexOf(n));
+      else if (columns && /^\d\d\/\d\d\/\d{4}/.test(cell[columns[0]] || '')) rows.push([...columns.map(c => cell[c]), cell[columns[0]]]);
+      // Account summary: opening balance - credits + purchases + charges = total due.
+      if (/^Opening Bal$/i.test(cell[0]) && cell.includes('Purchases / Debits')) {
+        const figures = lines[i + 1];
+        rows.push(['Summary', figures[cell.indexOf('Purchases / Debits')], figures[cell.indexOf('Payment / Credit')], figures[cell.indexOf('Finance Charges')]]);
+      }
+    });
     return rows;
   }
 
@@ -69,6 +90,19 @@
     totals(rows) {
       const r = rows.find(x => x && x[0] === 'Summary');
       return r ? { debit: r[2], credit: r[3] } : null;
+    },
+  }, {
+    id: 'HDFC card',
+    name: 'HDFC credit card statement',
+    header: CARD_HEADER.map(h => h.toLowerCase()),
+    marker: /HDFC Bank Cards/i,
+    fromText: hdfcCardText,
+    // The last four digits keep two cards apart.
+    source: rows => ('HDFC card ' + rows[0][1]).trim(),
+    clean: d => d.replace(/\s*\(Ref#[^)]*\)/i, '').replace(/\s+/g, ' ').trim(),
+    totals(rows) {
+      const r = rows.find(x => x && x[0] === 'Summary');
+      return r ? { debit: r[1], credit: r[2] } : null;
     },
   }];
 
