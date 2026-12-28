@@ -3,7 +3,7 @@
 Sort a month's bank, card and UPI statements into your own categories and see the totals.
 
 ## Use
-Open `index.html` in a browser. Add statements, sort the stack, read the summary.
+Open `index.html` in a browser. The first time, choose your categories. Add statements, sort the stack, read the summary.
 
 Statements are recognised automatically. So far: SBI account statement (Excel), HDFC account statement (text) and HDFC credit card statement (its `.csv` download). Others are added in `formats.js`. A file is imported only if its layout is recognised and its transactions add up to the totals printed in it.
 

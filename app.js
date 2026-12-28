@@ -70,6 +70,30 @@
     if (refused) alert(`${refused}\n\nSupported: ${FORMATS.map(f => f.name).join(', ')}.`);
   }
 
+  // First run: confirm the categories before anything else.
+  function setup() {
+    const list = el('div', { className: 'cats' });
+    const choice = (name, checked) => list.append(el('label', {}, el('input', { type: 'checkbox', value: name, checked }), ' ' + name));
+    state.categories.forEach(c => choice(c, true));
+    const name = el('input', { placeholder: 'Another category' });
+    const add = el('form', { className: 'row' }, name, el('button', { textContent: '+ Add' }));
+    add.onsubmit = e => {
+      e.preventDefault();
+      const n = name.value.trim();
+      if (n && n !== NOT_EXPENSE && ![...list.querySelectorAll('input')].some(i => i.value === n)) choice(n, true);
+      name.value = '';
+    };
+    view.append(el('h2', { textContent: 'Which categories do you want?' }),
+      el('p', { textContent: 'Here are some suggestions. Untick the ones you do not need and add your own. You can change these later.' }),
+      list, add, button('Save categories', () => {
+        const chosen = [...list.querySelectorAll('input:checked')].map(i => i.value);
+        if (!chosen.length) { say('Pick at least one category.'); return; }
+        state.txns.forEach(t => { if (t.category && t.category !== NOT_EXPENSE && !chosen.includes(t.category)) delete t.category; });
+        for (const k in state.rules) if (state.rules[k] !== NOT_EXPENSE && !chosen.includes(state.rules[k])) delete state.rules[k];
+        state.categories = chosen; state.setupDone = true; save(); render();
+      }, 'primary'));
+  }
+
   const views = {
     import() {
       const file = el('input', { type: 'file', multiple: true, accept: '.csv,.xls,.xlsx,.txt' });
@@ -198,6 +222,8 @@
   function render() {
     say('');
     view.replaceChildren();
+    $('tabs').hidden = !state.setupDone;
+    if (!state.setupDone) { setup(); return; }
     views[tab]();
     $('pending').textContent = pendingTxns().length ? `(${pendingTxns().length})` : '';
     document.querySelectorAll('#tabs button').forEach(b => b.setAttribute('aria-current', b.dataset.tab === tab));
