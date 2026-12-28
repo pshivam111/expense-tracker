@@ -34,7 +34,7 @@ ipcMain.on('data:write', (e, text) => {
 });
 
 function open() {
-  const win = new BrowserWindow({ width: 1000, height: 800, autoHideMenuBar: true, webPreferences: { preload: path.join(__dirname, 'preload.js'), spellcheck: false } });
+  const win = new BrowserWindow({ width: 1000, height: 800, backgroundColor: '#1b1d22', autoHideMenuBar: true, webPreferences: { preload: path.join(__dirname, 'preload.js'), spellcheck: false } });
   // The app only ever shows its own page.
   win.webContents.on('will-navigate', e => e.preventDefault());
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
