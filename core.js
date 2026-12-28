@@ -98,7 +98,11 @@
     const printed = format.totals(rows);
     const sum = key => txns.reduce((a, t) => a + t[key], 0);
     const matches = printed && ['debit', 'credit'].every(k => Math.abs(sum(k) - parseAmount(printed[k])) < 0.01);
-    return { format, txns, error, matches: printed ? matches : null };
+    // A file is imported only if every check passes, so a changed layout can't slip in half read.
+    const problem = !txns.length ? 'no transactions could be read from it'
+      : !printed ? "the statement's totals section is missing"
+      : !matches ? 'the transactions read do not add up to the totals printed in it' : null;
+    return { format, txns, problem };
   }
 
   // For banks whose download is plain text rather than a sheet.

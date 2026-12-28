@@ -33,7 +33,10 @@ const st = C.readStatement(rows);
 assert.equal(st.format.id, 'SBI');
 assert.deepEqual(st.txns.map(t => [t.date, t.description, t.debit, t.credit]),
   [['2026-11-03', 'UPI TEST CAF - Lunch', 253, 0], ['2026-11-04', 'UPI A FRIEND', 0, 100]]);
-assert.equal(st.matches, true);
+assert.equal(st.problem, null);
+assert.match(C.readStatement(rows.slice(0, -2)).problem, /totals section is missing/);
+assert.match(C.readStatement(rows.filter((r, i) => i !== 2)).problem, /do not add up/);
+assert.match(C.readStatement(rows.slice(0, 2)).problem, /no transactions/);
 assert.equal(C.readStatement([['Date', 'Narration', 'Withdrawal Amt.']]), null);
 const line = (...c) => [8, 40, 16, 8, 18, 18, 18].map((w, i) => (c[i] || '').padEnd(w)).join('  ');
 const dash = line(...[8, 40, 16, 8, 18, 18, 18].map(w => '-'.repeat(w)));
@@ -47,7 +50,7 @@ const h = C.readStatement(C.textRows(txt));
 assert.equal(h.format.id, 'HDFC');
 assert.deepEqual(h.txns.map(t => [t.description, t.debit, t.credit]), [['Transfer to own account - MONTHLY EXPENSES', 4000, 0],
   ['Credit card bill payment 1234', 1000, 0], ['NEFT CR-SOMEONE', 0, 500]]);
-assert.equal(h.matches, true);
+assert.equal(h.problem, null);
 assert.equal(C.textRows('some other file'), null);
 const cardTxt = ['Name~|~TEST USER ,,,', 'Opening Bal~|~-~|~Payment / Credit~|~+~|~Purchases / Debits~|~+~|~Finance Charges~|~=~|~Total Dues ,,,',
   '100.00~|~-~|~100.00~|~+~|~1,250.00~|~+~|~0.00~|~=~|~1,250,,,', 'Card No: 0000 0000 XXXX 9999 ,,,',
@@ -58,7 +61,7 @@ const k = C.readStatement(C.textRows(cardTxt));
 assert.equal(k.format.id, 'HDFC card');
 assert.deepEqual(k.txns.map(t => [t.source, t.description, t.debit, t.credit]),
   [['HDFC card 9999', 'TEST SHOP PUNE', 1250, 0], ['HDFC card 9999', 'CREDIT CARD PAYMENT Net Banking', 0, 100]]);
-assert.equal(k.matches, true);
+assert.equal(k.problem, null);
 assert.equal(F.length, 3);
 const own = C.readStatement([['Mr. TEST  USER\r\nx@example.com', 'State Bank of India'], rows[1],
   ['05/11/2026', ' WDL TFR   UPI/DR/333333333333/TEST U/HDFC/x@y/NO R   0000000000000 AT 00000 SOMEWHERE', '', '10.00', '', '1.00'],

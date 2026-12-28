@@ -26,7 +26,7 @@
   const addCategory = name => { if (name && name !== NOT_EXPENSE && !state.categories.includes(name)) state.categories.push(name); };
 
   async function importFiles(files) {
-    const notes = [];
+    const notes = [], rejected = [];
     for (const file of files) {
       try {
         // raw: keep text as written, otherwise 04/09/2025 is read month-first.
@@ -38,6 +38,7 @@
           const res = readStatement(rows);
           if (!res) continue;
           recognised = true;
+          if (res.problem) { rejected.push(`${file.name} (${res.format.name}): ${res.problem}.`); continue; }
           const ids = new Set(state.txns.map(t => t.id));
           let added = 0;
           for (const t of res.txns) {
@@ -45,19 +46,21 @@
             if (state.rules[ruleKey(t.description)] && t.debit) t.category = state.rules[ruleKey(t.description)];
             state.txns.push(t); added++;
           }
-          const check = res.matches === null ? '' : res.matches ? ' Totals match the statement.' : ' WARNING: totals do not match the statement.';
-          notes.push(`${file.name}: ${res.format.name}. ${added} added, ${res.txns.length - added} already there.${check}`);
+          notes.push(`${file.name}: ${res.format.name}. ${added} added, ${res.txns.length - added} already there. Totals match the statement.`);
         }
-        if (!recognised) notes.push(`${file.name}: not recognised. So far the app reads: ${FORMATS.map(f => f.name).join(', ')}.`);
+        if (!recognised) rejected.push(`${file.name}: it does not match any supported format.`);
       } catch (e) {
-        notes.push(`${file.name}: could not be read (${e.message}). If it has a password, save a copy without one.`);
+        rejected.push(`${file.name}: it could not be opened (${e.message}). If it has a password, save a copy without one.`);
       }
     }
     const marked = markTransfers(state.txns);
     if (marked) notes.push(`${marked} transfers to yourself and card bill payments marked "${NOT_EXPENSE}".`);
     const latest = state.txns.map(t => t.date.slice(0, 7)).sort().pop();
     if (latest && !monthTxns().length) $('month').value = latest;
-    save(); render(); say(notes.join(' '));
+    save(); render();
+    const refused = rejected.length ? `Not imported, because the file does not meet the matching criteria:\n${rejected.join('\n')}` : '';
+    say([...notes, refused].join(' '));
+    if (refused) alert(`${refused}\n\nSupported: ${FORMATS.map(f => f.name).join(', ')}.`);
   }
 
   const views = {
