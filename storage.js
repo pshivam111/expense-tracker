@@ -1,11 +1,10 @@
-// Keeps your categories, payee rules, approved monthly totals and the entries of months not yet approved
-// in a file on this computer, using the browser's file access (Chrome and Edge).
+// Keeps everything (categories, payee rules, approved monthly totals and all entries) in a file on this computer, using the browser's file access (Chrome and Edge).
 // read() and write are never guessed: a file that isn't ours is left untouched.
-function dataFile({ get, set, absorb, open: openEntries, say, changed }) {
+function dataFile({ get, set, absorb, say, changed }) {
   const desktop = window.desktop;
   const supported = !!desktop || !!window.showSaveFilePicker;
   const fixed = desktop && {
-    name: 'data/classifications.json',
+    name: desktop.path,
     getFile: async () => ({ text: async () => desktop.read() }),
     createWritable: async () => { let text; return { write: async t => { text = t; }, close: async () => desktop.write(text) }; },
   };
@@ -27,8 +26,8 @@ function dataFile({ get, set, absorb, open: openEntries, say, changed }) {
 
   function write() {
     if (!ready) return;
-    const { categories, rules, months, changedAt } = get();
-    const target = handle, text = JSON.stringify({ categories, rules, months, pending: openEntries(), changedAt }, null, 1);
+    const { categories, rules, months, txns, changedAt } = get();
+    const target = handle, text = JSON.stringify({ categories, rules, months, txns, changedAt }, null, 1);
     queue = queue.then(async () => {
       const out = await target.createWritable();
       await out.write(text); await out.close();

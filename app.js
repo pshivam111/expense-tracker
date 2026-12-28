@@ -6,14 +6,12 @@
   try { state = { ...state, ...JSON.parse(localStorage.getItem(KEY)) }; } catch (e) {}
   let tab = 'import', history = [];
 
-  // Entries not yet in an approved month, such as those after the 20th, waiting for their month.
-  const openEntries = () => state.txns.filter(t => !locked(t));
-  const stamp = () => JSON.stringify([state.categories, state.rules, state.months, openEntries()]);
+  const stamp = () => JSON.stringify([state.categories, state.rules, state.months, state.txns]);
   // Add months and entries that the file has and this browser lacks.
-  function absorb({ months, pending }) {
+  function absorb({ months, txns }) {
     state.months = { ...months, ...state.months };
     const ids = new Set(state.txns.map(t => t.id));
-    state.txns.push(...(pending || []).filter(t => !ids.has(t.id) && !locked(t)));
+    state.txns.push(...(txns || []).filter(t => !ids.has(t.id)));
     try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {}
   }
 
@@ -30,15 +28,14 @@
   let saved = stamp();
   const file = dataFile({
     absorb,
-    open: openEntries,
     get: () => state,
     // Only classifications come from the file; the transactions in this browser stay.
-    set: ({ categories, rules, months, pending, changedAt }) => {
+    set: ({ categories, rules, months, txns, changedAt }) => {
       Object.assign(state, { categories, rules, changedAt, setupDone: true, months: { ...state.months, ...months } }); history = [];
       // The file's version of an open entry carries your latest sorting.
-      const fromFile = new Map((pending || []).map(t => [t.id, t]));
+      const fromFile = new Map((txns || []).map(t => [t.id, t]));
       state.txns = state.txns.map(t => !locked(t) && fromFile.get(t.id) || t);
-      absorb({ pending });
+      absorb({ txns });
       for (const t of state.txns) {
         if (locked(t)) continue;
         if (t.category && t.category !== NOT_EXPENSE && !categories.includes(t.category)) delete t.category;

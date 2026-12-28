@@ -6,9 +6,32 @@
   "main": "main.js",
   "scripts": {
     "start": "electron .",
-    "test": "node tests/core.test.js"
+    "test": "node tests/core.test.js",
+    "build": "electron-builder --win portable --x64"
   },
   "devDependencies": {
-    "electron": "^45.8.2"
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "local.expensetracker",
+    "productName": "Expense Tracker",
+    "files": [
+      "main.js",
+      "preload.js",
+      "index.html",
+      "styles.css",
+      "app.js",
+      "core.js",
+      "formats.js",
+      "storage.js",
+      "vendor/**"
+    ],
+    "win": {
+      "signAndEditExecutable": false
+    },
+    "portable": {
+      "artifactName": "ExpenseTracker.exe"
+    }
   }
 }

@@ -4,4 +4,4 @@ const call = (channel, text) => {
   if (result.error) throw new Error(result.error);
   return result.text;
 };
-contextBridge.exposeInMainWorld('desktop', { read: () => call('data:read'), write: text => call('data:write', text) });
+contextBridge.exposeInMainWorld('desktop', { path: call('data:path'), read: () => call('data:read'), write: text => call('data:write', text) });

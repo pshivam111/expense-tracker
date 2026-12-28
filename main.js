@@ -3,9 +3,22 @@ const { app, BrowserWindow, ipcMain } = require('electron');
 const fs = require('fs');
 const path = require('path');
 
-const dir = path.join(__dirname, 'data');
+// Data goes in the project's data/ folder, which git ignores. A .exe unpacks itself to a temporary place, so it
+// looks for the project around the .exe file (dist/ sits inside it), and otherwise uses Documents/Expense Tracker.
+function dataFolder() {
+  if (!app.isPackaged) return path.join(__dirname, 'data');
+  const start = process.env.PORTABLE_EXECUTABLE_DIR;
+  for (const folder of start ? [start, path.dirname(start)] : []) {
+    try {
+      if (JSON.parse(fs.readFileSync(path.join(folder, 'package.json'), 'utf8')).name === 'expense-tracker') return path.join(folder, 'data');
+    } catch (e) {}
+  }
+  return path.join(app.getPath('documents'), 'Expense Tracker');
+}
+const dir = dataFolder();
 const file = path.join(dir, 'classifications.json');
 
+ipcMain.on('data:path', e => { e.returnValue = { text: file }; });
 ipcMain.on('data:read', e => {
   try { e.returnValue = { text: fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '' }; }
   catch (err) { e.returnValue = { error: err.message }; }

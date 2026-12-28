@@ -9,3 +9,4 @@ expense-backup*.json
 data/*
 !data/README.txt
 node_modules/
+dist/
