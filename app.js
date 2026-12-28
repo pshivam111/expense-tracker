@@ -25,6 +25,13 @@
   const pendingTxns = () => monthTxns().filter(t => !t.category && (t.debit > 0 || refundCandidate(t, state.txns))).sort((a, b) => a.date.localeCompare(b.date));
   const addCategory = name => { if (name && name !== NOT_EXPENSE && !state.categories.includes(name)) state.categories.push(name); };
 
+  function newCategory() {
+    const name = el('input', { placeholder: 'New category' });
+    const form = el('form', { className: 'row' }, name, el('button', { textContent: '+ Add category' }));
+    form.onsubmit = e => { e.preventDefault(); addCategory(name.value.trim()); save(); render(); };
+    return form;
+  }
+
   async function importFiles(files) {
     const notes = [], rejected = [];
     for (const file of files) {
@@ -97,6 +104,7 @@
             ...from.map(o => el('div', { textContent: `May be from: ${rupees(o.debit)} on ${o.date} (${o.category || 'not sorted yet'}). You would have paid ${rupees(o.debit - t.credit)} in the end.` })),
             el('p', { className: 'warn', textContent: 'Money back. If you cancelled a purchase, pick its category and it is subtracted there.' })),
           el('div', { className: 'cats' }, ...state.categories.map(c => button(c, () => choose(c), bought && bought.category === c ? 'suggested' : ''))),
+          newCategory(),
           el('div', { className: 'row' }, button('Do not subtract (cashback or other)', () => choose(NOT_EXPENSE))),
           undo || '');
         return;
@@ -124,6 +132,7 @@
           dup && el('p', { className: 'warn', textContent: `Possible double entry: ${rupees(dup.debit)} also in ${dup.source} on ${dup.date} (${dup.description}). If it is the same payment, mark one "${NOT_EXPENSE}".` })),
         el('div', { className: 'cats' }, ...[...state.categories, NOT_EXPENSE].map(c =>
           button(c, () => assign(c), transfer && c === NOT_EXPENSE ? 'suggested' : ''))),
+        newCategory(),
         el('div', { className: 'row' }, el('label', {}, 'My share ₹ ', share), el('label', {}, similar, ' Same for similar entries')),
         undo || '');
     },
