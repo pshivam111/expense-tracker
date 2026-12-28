@@ -1,1 +1,17 @@
-# expense-tracker
+# Expense Tracker
+
+Sort a month's bank, card and UPI statements into your own categories and see the totals.
+
+## Use
+Open `index.html` in a browser. Add statements, sort the stack, read the summary.
+
+- Excel and CSV only. PDF is not supported yet. Remove any password from the file first.
+- Data is kept in that browser only. Use Categories > Download backup to keep a copy or move it.
+- Credit card statements with one amount column: positive means spent, `Cr` or negative means money back.
+- Refunds and other money coming in are not subtracted from expenses.
+- Never commit real statements to this repository.
+
+## Test
+    node tests/core.test.js
+
+`vendor/` holds SheetJS 0.18.5 (Apache-2.0). That version has a known flaw with maliciously crafted files, so only open statements you downloaded from your bank.

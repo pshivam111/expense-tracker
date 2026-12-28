@@ -1,0 +1,175 @@
+(function () {
+  const { DEFAULT_CATEGORIES, NOT_EXPENSE, parseRows, ruleKey, looksLikeTransfer, possibleDuplicate, spent, summarise } = Core;
+  const KEY = 'expense-tracker-v1';
+  const fresh = () => ({ categories: [...DEFAULT_CATEGORIES], txns: [], rules: {} });
+  let state = fresh();
+  try { state = JSON.parse(localStorage.getItem(KEY)) || state; } catch (e) {}
+  let tab = 'import', history = [];
+
+  const $ = id => document.getElementById(id);
+  const view = $('view');
+  const rupees = n => '₹' + n.toLocaleString('en-IN', { maximumFractionDigits: 2 });
+  const say = text => { $('msg').textContent = text; };
+  function save() {
+    try { localStorage.setItem(KEY, JSON.stringify(state)); }
+    catch (e) { say('Could not save in this browser. Download a backup from Categories.'); }
+  }
+  function el(tag, props = {}, ...kids) {
+    const e = Object.assign(document.createElement(tag), props);
+    e.append(...kids.filter(k => k !== null && k !== false));
+    return e;
+  }
+  const button = (text, onclick, className = '') => el('button', { type: 'button', textContent: text, onclick, className });
+  const month = () => $('month').value;
+  const monthTxns = () => state.txns.filter(t => t.date.startsWith(month()));
+  const pendingTxns = () => monthTxns().filter(t => !t.category && t.debit > 0).sort((a, b) => a.date.localeCompare(b.date));
+  const addCategory = name => { if (name && name !== NOT_EXPENSE && !state.categories.includes(name)) state.categories.push(name); };
+
+  async function importFiles(files, source) {
+    const notes = [];
+    for (const file of files) {
+      try {
+        // raw: keep CSV text as written, otherwise 04/09/2025 is read month-first.
+        const book = XLSX.read(await file.arrayBuffer(), { type: 'array', raw: true });
+        let added = 0, skipped = 0, error = '';
+        const names = book.SheetNames.length > 1
+          ? (prompt(`${file.name} has several tabs. Type the one to import:\n${book.SheetNames.join(', ')}`) || '').split(',').map(s => s.trim())
+          : book.SheetNames;
+        for (const name of names) {
+          if (!book.Sheets[name]) { error = `No tab called "${name}".`; continue; }
+          const res = parseRows(XLSX.utils.sheet_to_json(book.Sheets[name], { header: 1, raw: true, defval: '' }), source);
+          if (res.error) error = res.error;
+          const ids = new Set(state.txns.map(t => t.id));
+          for (const t of res.txns) {
+            if (ids.has(t.id)) { skipped++; continue; }
+            if (t.category) addCategory(t.category);
+            else if (state.rules[ruleKey(t.description)]) t.category = state.rules[ruleKey(t.description)];
+            state.txns.push(t); added++;
+          }
+        }
+        notes.push(`${file.name}: ${added} added, ${skipped} already there. ${error}`);
+      } catch (e) {
+        notes.push(`${file.name}: could not be read (${e.message}). If it has a password, save a copy without one.`);
+      }
+    }
+    const latest = state.txns.map(t => t.date.slice(0, 7)).sort().pop();
+    if (latest && !monthTxns().length) $('month').value = latest;
+    save(); render(); say(notes.join(' '));
+  }
+
+  const views = {
+    import() {
+      const source = el('select', { id: 'source' }, ...['SBI', 'HDFC', 'Credit card', 'UPI', 'Other'].map(s => el('option', { textContent: s })));
+      const file = el('input', { type: 'file', multiple: true, accept: '.csv,.xls,.xlsx,.txt' });
+      file.onchange = () => importFiles([...file.files], source.value);
+      view.append(el('p', { textContent: 'Choose where the statement is from, then pick the Excel or CSV file. PDF is not supported yet.' }),
+        el('div', { className: 'row' }, el('label', {}, 'Source ', source), file),
+        el('p', { className: 'muted', textContent: 'Your data stays in this browser. Nothing is uploaded.' }));
+    },
+    sort() {
+      const list = pendingTxns(), t = list[0];
+      const undo = history.length ? button('Undo last', () => {
+        const h = history.pop();
+        h.ids.forEach(id => { const x = state.txns.find(y => y.id === id); delete x.category; delete x.share; });
+        if (h.rule === undefined) delete state.rules[h.key]; else state.rules[h.key] = h.rule;
+        save(); render();
+      }) : null;
+      if (!t) { view.append(el('p', { textContent: monthTxns().length ? 'Everything in this month is sorted.' : 'No entries for this month.' }), undo || ''); return; }
+      const share = el('input', { type: 'number', min: 0, step: '0.01', value: t.debit });
+      const similar = el('input', { type: 'checkbox', checked: true });
+      const key = ruleKey(t.description);
+      function assign(category) {
+        const same = similar.checked && key ? list.filter(x => x !== t && ruleKey(x.description) === key) : [];
+        history.push({ ids: [t, ...same].map(x => x.id), key, rule: state.rules[key] });
+        [t, ...same].forEach(x => { x.category = category; });
+        const mine = Number(share.value);
+        if (share.value !== '' && mine !== t.debit) t.share = mine;
+        if (similar.checked && key) state.rules[key] = category;
+        save(); render();
+      }
+      const transfer = looksLikeTransfer(t.description);
+      const dup = possibleDuplicate(t, state.txns);
+      view.append(
+        el('p', { className: 'muted', textContent: `${list.length} left` }),
+        el('div', { className: 'card' },
+          el('div', { className: 'amount', textContent: rupees(t.debit) }),
+          el('div', { textContent: t.description || '(no description)' }),
+          el('div', { className: 'muted', textContent: `${t.date} · ${t.source}` }),
+          transfer && el('p', { className: 'warn', textContent: `Looks like a card bill payment. If you also import the card statement, choose "${NOT_EXPENSE}".` }),
+          dup && el('p', { className: 'warn', textContent: `Possible double entry: ${rupees(dup.debit)} also in ${dup.source} on ${dup.date} (${dup.description}). If it is the same payment, mark one "${NOT_EXPENSE}".` })),
+        el('div', { className: 'cats' }, ...[...state.categories, NOT_EXPENSE].map(c =>
+          button(c, () => assign(c), transfer && c === NOT_EXPENSE ? 'suggested' : ''))),
+        el('div', { className: 'row' }, el('label', {}, 'My share ₹ ', share), el('label', {}, similar, ' Same for similar entries')),
+        undo || '');
+    },
+    summary() {
+      const s = summarise(state.txns, month());
+      const rows = Object.entries(s.byCategory).sort((a, b) => b[1] - a[1]);
+      const max = rows.length ? rows[0][1] : 1;
+      view.append(el('div', { className: 'amount', textContent: rupees(s.totalExpense) }),
+        el('p', { className: 'muted', textContent: `Total expense. Total debit ${rupees(s.totalDebit)}, difference ${rupees(s.totalDebit - s.totalExpense)}.` }),
+        s.pending ? el('p', { className: 'warn', textContent: `${s.pending} entries are not sorted yet.` }) : '',
+        el('table', {}, ...rows.map(([c, v]) => {
+          const bar = el('div', { className: 'bar' }); bar.style.width = (v / max * 100) + '%';
+          return el('tr', {}, el('td', {}, c, bar), el('td', { className: 'num', textContent: rupees(v) }));
+        })));
+    },
+    all() {
+      const list = monthTxns().filter(t => t.debit > 0).sort((a, b) => a.date.localeCompare(b.date));
+      view.append(el('table', {}, ...list.map(t => {
+        const select = el('select', {}, ...['', ...state.categories, NOT_EXPENSE].map(c => el('option', { value: c, textContent: c || 'Not sorted' })));
+        select.value = t.category || '';
+        select.onchange = () => { if (select.value) t.category = select.value; else delete t.category; save(); render(); };
+        return el('tr', {},
+          el('td', {}, el('div', { textContent: t.description }), el('div', { className: 'muted', textContent: `${t.date} · ${t.source}` }), select),
+          el('td', { className: 'num' }, rupees(spent(t)), button('✕', () => {
+            if (confirm('Delete this entry?')) { state.txns = state.txns.filter(x => x !== t); save(); render(); }
+          })));
+      })));
+    },
+    cats() {
+      const name = el('input', { placeholder: 'New category' });
+      const add = el('form', { className: 'row' }, name, el('button', { textContent: 'Add', className: 'primary' }));
+      add.onsubmit = e => { e.preventDefault(); addCategory(name.value.trim()); save(); render(); };
+      const move = (from, to) => {
+        state.txns.forEach(t => { if (t.category === from) { if (to) t.category = to; else delete t.category; } });
+        for (const k in state.rules) if (state.rules[k] === from) { if (to) state.rules[k] = to; else delete state.rules[k]; }
+      };
+      const restore = el('input', { type: 'file', accept: '.json' });
+      restore.onchange = async () => {
+        try {
+          const data = JSON.parse(await restore.files[0].text());
+          if (!Array.isArray(data.txns) || !Array.isArray(data.categories)) throw new Error('not a backup file');
+          if (confirm('Replace everything here with the backup?')) { state = { ...fresh(), ...data }; history = []; save(); render(); }
+        } catch (e) { say('Could not restore: ' + e.message); }
+      };
+      view.append(add, el('table', {}, ...state.categories.map(c => el('tr', {}, el('td', { textContent: c }), el('td', { className: 'num' },
+        button('Rename', () => {
+          const next = (prompt('New name', c) || '').trim();
+          if (!next || next === c || next === NOT_EXPENSE || state.categories.includes(next)) return;
+          state.categories[state.categories.indexOf(c)] = next; move(c, next); save(); render();
+        }),
+        button('Remove', () => {
+          if (!confirm(`Remove "${c}"? Its entries go back to the sort stack.`)) return;
+          state.categories = state.categories.filter(x => x !== c); move(c, ''); history = []; save(); render();
+        }))))),
+        el('h3', { textContent: 'Backup' }),
+        el('div', { className: 'row' }, button('Download backup', () => {
+          const a = el('a', { href: URL.createObjectURL(new Blob([JSON.stringify(state)], { type: 'application/json' })), download: 'expense-backup.json' });
+          a.click(); URL.revokeObjectURL(a.href);
+        }), el('label', {}, 'Restore ', restore)));
+    },
+  };
+
+  function render() {
+    say('');
+    view.replaceChildren();
+    views[tab]();
+    $('pending').textContent = pendingTxns().length ? `(${pendingTxns().length})` : '';
+    document.querySelectorAll('#tabs button').forEach(b => b.setAttribute('aria-current', b.dataset.tab === tab));
+  }
+  document.querySelectorAll('#tabs button').forEach(b => { b.onclick = () => { tab = b.dataset.tab; render(); }; });
+  $('month').value = new Date().toISOString().slice(0, 7);
+  $('month').onchange = () => { history = []; render(); };
+  render();
+})();

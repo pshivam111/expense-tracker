@@ -1,0 +1,115 @@
+// Pure logic: parsing statements and summarising. No DOM here, so it can be tested with node.
+(function (root) {
+  const DEFAULT_CATEGORIES = ['Danger', 'Leisure', 'Social Life', 'Office Food', 'Uber/OLA', 'Petrol',
+    'UPI Lite', 'Bills', 'Family Expenses', 'Necessity', 'Self Investment', 'Unaccounted'];
+  const NOT_EXPENSE = 'Not an expense';
+  const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+
+  function iso(y, m, d) {
+    if (y < 100) y += 2000;
+    const t = new Date(Date.UTC(y, m - 1, d));
+    if (t.getUTCMonth() !== m - 1 || t.getUTCDate() !== d) return null;
+    return t.toISOString().slice(0, 10);
+  }
+  // Indian statements are day-first.
+  function parseDate(v) {
+    if (typeof v === 'number') {
+      if (v < 30000 || v > 80000) return null;
+      return new Date(Date.UTC(1899, 11, 30) + Math.floor(v) * 864e5).toISOString().slice(0, 10);
+    }
+    const s = String(v ?? '').trim();
+    let m;
+    if ((m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/))) return iso(+m[1], +m[2], +m[3]);
+    if ((m = s.match(/^(\d{1,2})[-\/ .]([A-Za-z]{3,9})[-\/ .,]+(\d{2,4})/))) {
+      const mo = MONTHS.indexOf(m[2].slice(0, 3).toLowerCase()) + 1;
+      return mo ? iso(+m[3], mo, +m[1]) : null;
+    }
+    if ((m = s.match(/^(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{2,4})/))) return iso(+m[3], +m[2], +m[1]);
+    return null;
+  }
+  function parseAmount(v) {
+    if (typeof v === 'number') return v;
+    const s = String(v ?? '').replace(/₹|rs\.?|inr|,|\s/gi, '').replace(/(cr|dr)\.?$/i, '');
+    return /^[-+]?(\d+\.?\d*|\.\d+)$/.test(s) ? Number(s) : 0;
+  }
+
+  function findColumns(row) {
+    const h = row.map(c => String(c ?? '').trim().toLowerCase());
+    const find = (...res) => { for (const re of res) { const i = h.findIndex(x => re.test(x)); if (i >= 0) return i; } return -1; };
+    const c = {
+      date: find(/^(txn|tran|transaction) ?date/, /^date/, /date/),
+      desc: find(/narration|description|particulars/, /details|remarks|merchant|payee/),
+      debit: find(/^debit|withdrawal/),
+      credit: find(/^credit|deposit/),
+      amount: find(/^amount/, /amount \(/),
+      type: find(/^(type|dr ?\/ ?cr|cr ?\/ ?dr|debit\/credit)/),
+      category: find(/^(account|category)$/),
+      share: find(/justified amount|my share/),
+      ref: find(/ref|chq|cheque/),
+      balance: find(/balance/),
+    };
+    return c.date >= 0 && c.desc >= 0 && (c.debit >= 0 || c.amount >= 0) ? c : null;
+  }
+
+  // rows: array of arrays from a sheet. isCard: a single positive amount means money spent.
+  function parseRows(rows, source) {
+    let cols = null, start = 0;
+    for (let i = 0; i < Math.min(rows.length, 60) && !cols; i++) { cols = findColumns(rows[i] || []); start = i + 1; }
+    if (!cols) return { error: 'No header row found. It needs a date, a description and a debit or amount column.', txns: [] };
+    const txns = [], seen = {};
+    for (const r of rows.slice(start)) {
+      const date = parseDate(r[cols.date]);
+      if (!date) continue;
+      let debit = 0, credit = 0;
+      if (cols.debit >= 0) {
+        debit = Math.abs(parseAmount(r[cols.debit]));
+        credit = cols.credit >= 0 ? Math.abs(parseAmount(r[cols.credit])) : 0;
+      } else {
+        const a = parseAmount(r[cols.amount]);
+        const mark = String(r[cols.amount]) + ' ' + (cols.type >= 0 ? r[cols.type] : '');
+        if (/\bcr(edit)?\b|\d\s*cr\.?\s/i.test(mark) || a < 0) credit = Math.abs(a); else debit = a;
+      }
+      if (!debit && !credit) continue;
+      const description = String(r[cols.desc] ?? '').trim();
+      const base = [source, date, description, debit, credit,
+        cols.ref >= 0 ? r[cols.ref] : '', cols.balance >= 0 ? r[cols.balance] : ''].join('|');
+      seen[base] = (seen[base] || 0) + 1;
+      const t = { id: base + '|' + seen[base], source, date, description, debit, credit };
+      if (cols.category >= 0 && String(r[cols.category] ?? '').trim()) t.category = String(r[cols.category]).trim().replace(/^liesure$/i, 'Leisure');
+      if (cols.share >= 0 && String(r[cols.share] ?? '').trim() !== '') t.share = parseAmount(r[cols.share]);
+      txns.push(t);
+    }
+    return { txns };
+  }
+
+  // Same payee gives the same key even though reference numbers differ.
+  const ruleKey = d => String(d).toLowerCase().replace(/\S*\d{4,}\S*?(?=[-\/ ]|$)/g, '').replace(/\d+/g, '').replace(/[^a-z@]+/g, ' ').trim();
+
+  const looksLikeTransfer = d => /credit ?card|cc ?(bill|payment)|cred ?club|billdesk.*card|payment received|autopay.*card/i.test(d);
+
+  // Another source has the same amount going out within a day.
+  function possibleDuplicate(t, all) {
+    if (!t.debit) return null;
+    return all.find(o => o.source !== t.source && o.debit === t.debit && o.category !== NOT_EXPENSE &&
+      Math.abs(Date.parse(o.date) - Date.parse(t.date)) <= 864e5) || null;
+  }
+
+  const spent = t => t.share ?? t.debit;
+
+  function summarise(txns, month) {
+    const inMonth = txns.filter(t => t.date.startsWith(month) && t.debit > 0);
+    const byCategory = {};
+    let totalDebit = 0, totalExpense = 0, pending = 0;
+    for (const t of inMonth) {
+      totalDebit += t.debit;
+      if (!t.category) { pending++; continue; }
+      if (t.category === NOT_EXPENSE) continue;
+      byCategory[t.category] = (byCategory[t.category] || 0) + spent(t);
+      totalExpense += spent(t);
+    }
+    return { byCategory, totalDebit, totalExpense, pending };
+  }
+
+  const api = { DEFAULT_CATEGORIES, NOT_EXPENSE, parseDate, parseAmount, parseRows, ruleKey, looksLikeTransfer, possibleDuplicate, spent, summarise };
+  if (typeof module !== 'undefined') module.exports = api; else root.Core = api;
+})(this);
