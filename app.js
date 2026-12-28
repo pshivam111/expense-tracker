@@ -1,5 +1,5 @@
 (function () {
-  const { DEFAULT_CATEGORIES, NOT_EXPENSE, readStatement, textRows, ruleKey, looksLikeTransfer, possibleDuplicate, markTransfers, spent, summarise } = Core;
+  const { DEFAULT_CATEGORIES, NOT_EXPENSE, readStatement, textRows, ruleKey, looksLikeTransfer, possibleDuplicate, markTransfers, refundCandidate, spent, summarise } = Core;
   const KEY = 'expense-tracker-v1';
   const fresh = () => ({ categories: [...DEFAULT_CATEGORIES], txns: [], rules: {} });
   let state = fresh();
@@ -22,7 +22,7 @@
   const button = (text, onclick, className = '') => el('button', { type: 'button', textContent: text, onclick, className });
   const month = () => $('month').value;
   const monthTxns = () => state.txns.filter(t => t.date.startsWith(month()));
-  const pendingTxns = () => monthTxns().filter(t => !t.category && t.debit > 0).sort((a, b) => a.date.localeCompare(b.date));
+  const pendingTxns = () => monthTxns().filter(t => !t.category && (t.debit > 0 || refundCandidate(t, state.txns))).sort((a, b) => a.date.localeCompare(b.date));
   const addCategory = name => { if (name && name !== NOT_EXPENSE && !state.categories.includes(name)) state.categories.push(name); };
 
   async function importFiles(files) {
@@ -79,10 +79,28 @@
         if (h.rule === undefined) delete state.rules[h.key]; else state.rules[h.key] = h.rule;
         save(); render();
       }) : null;
+      const key = t && ruleKey(t.description);
       if (!t) { view.append(el('p', { textContent: monthTxns().length ? 'Everything in this month is sorted.' : 'No entries for this month.' }), undo || ''); return; }
+      if (t.credit) {
+        const bought = state.txns.find(o => o.debit === t.credit && o.category && o.category !== NOT_EXPENSE);
+        const choose = category => {
+          history.push({ ids: [t.id], key, rule: state.rules[key] });
+          t.category = category; save(); render();
+        };
+        view.append(
+          el('p', { className: 'muted', textContent: `${list.length} left` }),
+          el('div', { className: 'card' },
+            el('div', { className: 'amount', textContent: '+ ' + rupees(t.credit) }),
+            el('div', { textContent: t.description || '(no description)' }),
+            el('div', { className: 'muted', textContent: `${t.date} · ${t.source}` }),
+            el('p', { className: 'warn', textContent: 'Money back. If you cancelled a purchase, pick its category and it is subtracted there.' })),
+          el('div', { className: 'cats' }, ...state.categories.map(c => button(c, () => choose(c), bought && bought.category === c ? 'suggested' : ''))),
+          el('div', { className: 'row' }, button('Do not subtract (cashback or other)', () => choose(NOT_EXPENSE))),
+          undo || '');
+        return;
+      }
       const share = el('input', { type: 'number', min: 0, step: '0.01', value: t.debit });
       const similar = el('input', { type: 'checkbox', checked: true });
-      const key = ruleKey(t.description);
       function assign(category) {
         const same = similar.checked && key ? list.filter(x => x !== t && ruleKey(x.description) === key) : [];
         history.push({ ids: [t, ...same].map(x => x.id), key, rule: state.rules[key] });
@@ -110,24 +128,24 @@
     summary() {
       const s = summarise(state.txns, month());
       const rows = Object.entries(s.byCategory).sort((a, b) => b[1] - a[1]);
-      const max = rows.length ? rows[0][1] : 1;
+      const max = rows.length ? Math.max(rows[0][1], 1) : 1;
       view.append(el('div', { className: 'amount', textContent: rupees(s.totalExpense) }),
-        el('p', { className: 'muted', textContent: `Total expense. Total debit ${rupees(s.totalDebit)}, difference ${rupees(s.totalDebit - s.totalExpense)}.` }),
+        el('p', { className: 'muted', textContent: `Total expense. Total debit ${rupees(s.totalDebit)}, difference ${rupees(s.totalDebit - s.totalExpense)}.${s.refunded ? ` Refunds subtracted: ${rupees(s.refunded)}.` : ''}` }),
         s.pending ? el('p', { className: 'warn', textContent: `${s.pending} entries are not sorted yet.` }) : '',
         el('table', {}, ...rows.map(([c, v]) => {
-          const bar = el('div', { className: 'bar' }); bar.style.width = (v / max * 100) + '%';
+          const bar = el('div', { className: 'bar' }); bar.style.width = Math.max(v / max * 100, 0) + '%';
           return el('tr', {}, el('td', {}, c, bar), el('td', { className: 'num', textContent: rupees(v) }));
         })));
     },
     all() {
-      const list = monthTxns().filter(t => t.debit > 0).sort((a, b) => a.date.localeCompare(b.date));
+      const list = monthTxns().filter(t => t.debit > 0 || refundCandidate(t, state.txns)).sort((a, b) => a.date.localeCompare(b.date));
       view.append(el('table', {}, ...list.map(t => {
         const select = el('select', {}, ...['', ...state.categories, NOT_EXPENSE].map(c => el('option', { value: c, textContent: c || 'Not sorted' })));
         select.value = t.category || '';
         select.onchange = () => { if (select.value) t.category = select.value; else delete t.category; save(); render(); };
         return el('tr', {},
           el('td', {}, el('div', { textContent: t.description }), el('div', { className: 'muted', textContent: `${t.date} · ${t.source}` }), select),
-          el('td', { className: 'num' }, rupees(spent(t)), button('✕', () => {
+          el('td', { className: 'num' }, t.credit ? '+ ' + rupees(t.credit) : rupees(spent(t)), button('✕', () => {
             if (confirm('Delete this entry?')) { state.txns = state.txns.filter(x => x !== t); save(); render(); }
           })));
       })));

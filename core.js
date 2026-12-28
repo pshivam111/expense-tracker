@@ -135,10 +135,20 @@
     return marked;
   }
 
+  // Money coming in that may be a cancelled purchase: anything on a card except the bill payment,
+  // and bank credits that say so or come from someone you also paid. You confirm each one.
+  const payee = d => ruleKey(String(d).split(' - ')[0]);
+  function refundCandidate(t, all) {
+    if (!t.credit || t.debit || /own account|credit card (bill )?payment|payment received/i.test(t.description)) return false;
+    if (/ card( |$)/.test(t.source) || /refu|revers|cancel/i.test(t.description)) return true;
+    return all.some(o => o.debit && o.source === t.source && payee(o.description) === payee(t.description));
+  }
+
   const spent = t => t.share ?? t.debit;
 
   function summarise(txns, month) {
-    const inMonth = txns.filter(t => t.date.startsWith(month) && t.debit > 0);
+    const month_ = txns.filter(t => t.date.startsWith(month));
+    const inMonth = month_.filter(t => t.debit > 0);
     const byCategory = {};
     let totalDebit = 0, totalExpense = 0, pending = 0;
     for (const t of inMonth) {
@@ -148,9 +158,18 @@
       byCategory[t.category] = (byCategory[t.category] || 0) + spent(t);
       totalExpense += spent(t);
     }
-    return { byCategory, totalDebit, totalExpense, pending };
+    let refunded = 0;
+    for (const t of month_) {
+      if (!refundCandidate(t, txns)) continue;
+      if (!t.category) { pending++; continue; }
+      if (t.category === NOT_EXPENSE) continue;
+      byCategory[t.category] = (byCategory[t.category] || 0) - t.credit;
+      totalExpense -= t.credit;
+      refunded += t.credit;
+    }
+    return { byCategory, totalDebit, totalExpense, refunded, pending };
   }
 
-  const api = { DEFAULT_CATEGORIES, NOT_EXPENSE, parseDate, parseAmount, parseRows, detectFormat, readStatement, textRows, ruleKey, looksLikeTransfer, possibleDuplicate, markTransfers, spent, summarise };
+  const api = { DEFAULT_CATEGORIES, NOT_EXPENSE, parseDate, parseAmount, parseRows, detectFormat, readStatement, textRows, ruleKey, looksLikeTransfer, possibleDuplicate, markTransfers, refundCandidate, spent, summarise };
   if (typeof module !== 'undefined') module.exports = api; else root.Core = api;
 })(this);

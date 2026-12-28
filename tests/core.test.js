@@ -70,4 +70,11 @@ const all = [...own, ...h.txns, ...k.txns, { source: 'HDFC', description: 'Credi
 assert.equal(C.markTransfers(all), 3);
 assert.deepEqual(all.filter(t => t.category === C.NOT_EXPENSE).map(t => t.description),
   ['Transfer to own account', 'Transfer to own account - MONTHLY EXPENSES', 'Credit card bill payment 9999']);
+const money = [{ source: 'HDFC card 9999', date: '2026-12-01', description: 'RAIL', debit: 1000, credit: 0, category: 'Bills' },
+  { source: 'HDFC card 9999', date: '2026-12-02', description: 'RAIL', debit: 0, credit: 900, category: 'Bills' },
+  { source: 'HDFC card 9999', date: '2026-12-03', description: 'CREDIT CARD PAYMENT Net Banking', debit: 0, credit: 500 },
+  { source: 'SBI', date: '2026-12-04', description: 'UPI A FRIEND', debit: 0, credit: 50 }];
+assert.deepEqual(money.map(t => C.refundCandidate(t, money)), [false, true, false, false]);
+const net = C.summarise(money, '2026-12');
+assert.deepEqual([net.totalExpense, net.byCategory.Bills, net.refunded, net.pending], [100, 100, 900, 0]);
 console.log('all tests passed');

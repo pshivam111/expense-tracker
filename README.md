@@ -9,7 +9,7 @@ Statements are recognised automatically. So far: SBI account statement (Excel), 
 
 - Excel and CSV only. PDF is not supported yet. Remove any password from the file first.
 - Data is kept in that browser only. Use Categories > Download backup to keep a copy or move it.
-- Refunds and other money coming in are not subtracted from expenses.
+- Refunds of cancelled purchases are subtracted from the category you pick for them. Cashback and other money coming in are not.
 - Never commit real statements to this repository.
 
 Transfers to your own accounts are marked "Not an expense" on import, as are payments of a card whose statement you have added. You can change any of them under All entries.
