@@ -35,5 +35,19 @@ assert.deepEqual(st.txns.map(t => [t.date, t.description, t.debit, t.credit]),
   [['2026-11-03', 'UPI TEST CAF - Lunch', 253, 0], ['2026-11-04', 'UPI A FRIEND', 0, 100]]);
 assert.equal(st.matches, true);
 assert.equal(C.readStatement([['Date', 'Narration', 'Withdrawal Amt.']]), null);
-assert.equal(F.length, 1);
+const line = (...c) => [8, 40, 16, 8, 18, 18, 18].map((w, i) => (c[i] || '').padEnd(w)).join('  ');
+const dash = line(...[8, 40, 16, 8, 18, 18, 18].map(w => '-'.repeat(w)));
+const txt = ['HDFC BANK Ltd.', 'MR      TEST USER', dash, line('Date', 'Narration'), dash, '',
+  line('02/12/26', 'UPI-TEST  USER-****ABCD@UPI-SBIN00005', '1', '02/12/26', '     4,000.00', '', '6,000.00'),
+  line('', '17-111111111111-MONTHLY EXPENSES'),
+  line('08/12/26', 'IB BILLPAY DR-HDFC97-000000XXXX1234', '2', '08/12/26', '     1,000.00', '', '5,000.00'),
+  line('09/12/26', 'NEFT CR-SOMEONE', '3', '09/12/26', '', '      500.00', '5,500.00'),
+  '', '********  ****', ' STATEMENT SUMMARY  :-', '  Opening Balance   Debits   Credits   Closing Bal', '  10,000.00   5,000.00   500.00   5,500.00'].join('\r\n');
+const h = C.readStatement(C.textRows(txt));
+assert.equal(h.format.id, 'HDFC');
+assert.deepEqual(h.txns.map(t => [t.description, t.debit, t.credit]), [['Transfer to own account - MONTHLY EXPENSES', 4000, 0],
+  ['Credit card bill payment 1234', 1000, 0], ['NEFT CR-SOMEONE', 0, 500]]);
+assert.equal(h.matches, true);
+assert.equal(C.textRows('some other file'), null);
+assert.equal(F.length, 2);
 console.log('all tests passed');

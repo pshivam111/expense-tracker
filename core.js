@@ -94,17 +94,23 @@
     const format = detectFormat(rows);
     if (!format) return null;
     const { txns, error } = parseRows(rows, format.id);
-    for (const t of txns) t.description = format.clean(t.description);
+    for (const t of txns) t.description = format.clean(t.description, rows);
     const printed = format.totals(rows);
     const sum = key => txns.reduce((a, t) => a + t[key], 0);
     const matches = printed && ['debit', 'credit'].every(k => Math.abs(sum(k) - parseAmount(printed[k])) < 0.01);
     return { format, txns, error, matches: printed ? matches : null };
   }
 
+  // For banks whose download is plain text rather than a sheet.
+  function textRows(text) {
+    for (const f of FORMATS) { const rows = f.fromText && f.fromText(text); if (rows) return rows; }
+    return null;
+  }
+
   // Same payee gives the same key even though reference numbers differ.
   const ruleKey = d => String(d).toLowerCase().replace(/\S*\d{4,}\S*?(?=[-\/ ]|$)/g, '').replace(/\d+/g, '').replace(/[^a-z@]+/g, ' ').trim();
 
-  const looksLikeTransfer = d => /credit ?card|cc ?(bill|payment)|cred ?club|billdesk.*card|payment received|autopay.*card/i.test(d);
+  const looksLikeTransfer = d => /own account|credit ?card|cc ?(bill|payment)|cred ?club|billdesk.*card|payment received|autopay.*card/i.test(d);
 
   // Another source has the same amount going out within a day.
   function possibleDuplicate(t, all) {
@@ -129,6 +135,6 @@
     return { byCategory, totalDebit, totalExpense, pending };
   }
 
-  const api = { DEFAULT_CATEGORIES, NOT_EXPENSE, parseDate, parseAmount, parseRows, detectFormat, readStatement, ruleKey, looksLikeTransfer, possibleDuplicate, spent, summarise };
+  const api = { DEFAULT_CATEGORIES, NOT_EXPENSE, parseDate, parseAmount, parseRows, detectFormat, readStatement, textRows, ruleKey, looksLikeTransfer, possibleDuplicate, spent, summarise };
   if (typeof module !== 'undefined') module.exports = api; else root.Core = api;
 })(this);

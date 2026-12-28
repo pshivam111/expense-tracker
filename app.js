@@ -1,5 +1,5 @@
 (function () {
-  const { DEFAULT_CATEGORIES, NOT_EXPENSE, readStatement, ruleKey, looksLikeTransfer, possibleDuplicate, spent, summarise } = Core;
+  const { DEFAULT_CATEGORIES, NOT_EXPENSE, readStatement, textRows, ruleKey, looksLikeTransfer, possibleDuplicate, spent, summarise } = Core;
   const KEY = 'expense-tracker-v1';
   const fresh = () => ({ categories: [...DEFAULT_CATEGORIES], txns: [], rules: {} });
   let state = fresh();
@@ -30,10 +30,12 @@
     for (const file of files) {
       try {
         // raw: keep text as written, otherwise 04/09/2025 is read month-first.
-        const book = XLSX.read(await file.arrayBuffer(), { type: 'array', raw: true });
+        const text = /\.txt$/i.test(file.name) ? textRows(await file.text()) : null;
+        const book = text ? null : XLSX.read(await file.arrayBuffer(), { type: 'array', raw: true });
+        const sheets = text ? [text] : book.SheetNames.map(n => XLSX.utils.sheet_to_json(book.Sheets[n], { header: 1, raw: true, defval: '' }));
         let recognised = false;
-        for (const name of book.SheetNames) {
-          const res = readStatement(XLSX.utils.sheet_to_json(book.Sheets[name], { header: 1, raw: true, defval: '' }));
+        for (const rows of sheets) {
+          const res = readStatement(rows);
           if (!res) continue;
           recognised = true;
           const ids = new Set(state.txns.map(t => t.id));
@@ -58,7 +60,7 @@
 
   const views = {
     import() {
-      const file = el('input', { type: 'file', multiple: true, accept: '.csv,.xls,.xlsx' });
+      const file = el('input', { type: 'file', multiple: true, accept: '.csv,.xls,.xlsx,.txt' });
       file.onchange = () => importFiles([...file.files]);
       view.append(el('p', { textContent: 'Pick your statement files. The app works out which bank each one is from.' }),
         el('div', { className: 'row' }, file),
@@ -93,7 +95,7 @@
           el('div', { className: 'amount', textContent: rupees(t.debit) }),
           el('div', { textContent: t.description || '(no description)' }),
           el('div', { className: 'muted', textContent: `${t.date} · ${t.source}` }),
-          transfer && el('p', { className: 'warn', textContent: `Looks like a card bill payment. If you also import the card statement, choose "${NOT_EXPENSE}".` }),
+          transfer && el('p', { className: 'warn', textContent: `Looks like a card bill or a transfer to yourself. If you also import where the money was spent, choose "${NOT_EXPENSE}".` }),
           dup && el('p', { className: 'warn', textContent: `Possible double entry: ${rupees(dup.debit)} also in ${dup.source} on ${dup.date} (${dup.description}). If it is the same payment, mark one "${NOT_EXPENSE}".` })),
         el('div', { className: 'cats' }, ...[...state.categories, NOT_EXPENSE].map(c =>
           button(c, () => assign(c), transfer && c === NOT_EXPENSE ? 'suggested' : ''))),
