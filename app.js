@@ -1,5 +1,5 @@
 (function () {
-  const { DEFAULT_CATEGORIES, NOT_EXPENSE, readStatement, textRows, ruleKey, looksLikeTransfer, markTransfers, refundCandidate, purchasesFor, yearly, monthOf, spent, summarise } = Core;
+  const { DEFAULT_CATEGORIES, NOT_EXPENSE, readStatement, textRows, ruleKey, looksLikeTransfer, markTransfers, refundCandidate, purchasesFor, yearly, shift, cycleOf, monthOf, spent, summarise } = Core;
   const KEY = 'expense-tracker-v1';
   const fresh = () => ({ categories: [...DEFAULT_CATEGORIES], txns: [], rules: {}, months: {} });
   let state = fresh();
@@ -204,6 +204,7 @@
           delete state.months[month()]; save(); render();
         }));
       else if (monthTxns().length) view.append(el('div', { className: 'row' }, button('Approve month', () => {
+        if (today() <= `${month()}-20`) { say('This month is not over yet. Approve it from the 21st.'); return; }
         if (s.pending) { say('Sort every entry before approving the month.'); return; }
         if (!confirm(`Approve ${month()}? It will be locked.`)) return;
         const { pending, ...figures } = s;
@@ -281,6 +282,8 @@
 
   function render() {
     say('');
+    const day = m => new Date(m).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+    $('period').textContent = month() ? `${day(shift(month(), -1) + '-21')} to ${day(month() + '-20')}` : '';
     view.replaceChildren();
     $('storage').replaceChildren(el('span', { className: 'muted', textContent: file.status() }),
       ...file.actions().map(([text, run]) => button(text, run)));
@@ -291,7 +294,8 @@
     document.querySelectorAll('#tabs button').forEach(b => b.setAttribute('aria-current', b.dataset.tab === tab));
   }
   document.querySelectorAll('#tabs button').forEach(b => { b.onclick = () => { tab = b.dataset.tab; render(); }; });
-  $('month').value = new Date().toISOString().slice(0, 7);
+  const today = () => new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
+  $('month').value = shift(cycleOf(today()), -1);
   $('month').onchange = () => { history = []; render(); };
   render();
   file.start();

@@ -158,8 +158,11 @@
 
   const spent = t => t.share ?? t.debit;
 
-  // The month an entry counts in: the statement's for cards, otherwise the day it happened.
-  const monthOf = t => t.month || t.date.slice(0, 7);
+  const shift = (month, by) => { const [y, m] = month.split('-').map(Number); return new Date(Date.UTC(y, m - 1 + by, 1)).toISOString().slice(0, 7); };
+  // A month runs from the 21st to the 20th, like the card cycle: 21 Nov to 20 Dec is December.
+  const cycleOf = date => +date.slice(8, 10) > 20 ? shift(date.slice(0, 7), 1) : date.slice(0, 7);
+  // Card entries count in their statement's month, everything else by date.
+  const monthOf = t => t.month || cycleOf(t.date);
 
   function summarise(txns, month) {
     const month_ = txns.filter(t => monthOf(t) === month);
@@ -185,6 +188,6 @@
     return { byCategory, totalDebit, totalExpense, refunded, pending };
   }
 
-  const api = { DEFAULT_CATEGORIES, NOT_EXPENSE, parseDate, parseAmount, parseRows, detectFormat, readStatement, textRows, ruleKey, looksLikeTransfer, markTransfers, refundCandidate, purchasesFor, yearly, monthOf, spent, summarise };
+  const api = { DEFAULT_CATEGORIES, NOT_EXPENSE, parseDate, parseAmount, parseRows, detectFormat, readStatement, textRows, ruleKey, looksLikeTransfer, markTransfers, refundCandidate, purchasesFor, yearly, shift, cycleOf, monthOf, spent, summarise };
   if (typeof module !== 'undefined') module.exports = api; else root.Core = api;
 })(this);

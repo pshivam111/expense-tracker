@@ -16,7 +16,8 @@ assert.deepEqual(card.txns.map(t => [t.debit, t.credit]), [[500, 0], [0, 500]]);
 
 const sheet = C.parseRows([['Txn Date', 'Description', 'Account', 'Debit', 'Credit', 'Justified Amount'], ['28-Jun-2025', 'Dinner', 'Liesure', 500, '', 200]], 'SBI');
 assert.equal(sheet.txns[0].category, 'Leisure');
-const s = C.summarise(sheet.txns, '2025-06');
+const s = C.summarise(sheet.txns, '2025-07');
+assert.deepEqual(['2026-11-21', '2026-12-20', '2026-12-21'].map(C.cycleOf), ['2026-12', '2026-12', '2027-01']);
 assert.deepEqual([s.totalDebit, s.totalExpense], [500, 200]);
 
 assert.equal(C.ruleKey('UPI-CAFE-1234567'), C.ruleKey('UPI-CAFE-7654321'));
@@ -76,6 +77,7 @@ const money = [{ source: 'HDFC card 9999', date: '2026-12-01', description: 'RAI
   { source: 'SBI', date: '2026-12-04', description: 'UPI A FRIEND', debit: 0, credit: 50 }];
 assert.deepEqual(money.map(t => C.refundCandidate(t, money)), [false, true, false, false]);
 const net = C.summarise(money, '2026-12');
+
 assert.deepEqual([net.totalExpense, net.byCategory.Bills, net.refunded, net.pending], [100, 100, 900, 0]);
 assert.deepEqual(C.purchasesFor(money[1], money), [money[0]]);
 const y = C.yearly({ '2026-02': { byCategory: { Petrol: 5 }, totalExpense: 5 }, '2026-01': { byCategory: { Bills: 10 }, totalExpense: 10 }, '2025-01': { byCategory: {}, totalExpense: 0 } }, '2026');
