@@ -8,8 +8,8 @@ Open `index.html` in a browser. The first time, choose your categories. Add stat
 Statements are recognised automatically. So far: SBI account statement (Excel), HDFC account statement (text) and HDFC credit card statement (its `.csv` download). Others are added in `formats.js`. A file is imported only if its layout is recognised and its transactions add up to the totals printed in it.
 
 - Excel and CSV only. PDF is not supported yet. Remove any password from the file first.
-- In Chrome or Edge, click **Create data file** and save `expenses.json` in the `data` folder of this project. The app then saves there as you go. Git ignores it. After reopening the app you may need to click **Reconnect data file**.
-- Without a data file (or in other browsers) data stays in the browser only. Categories > Download backup keeps a copy.
+- In Chrome or Edge, click **Create classifications file** and save `classifications.json` in the `data` folder. It holds your categories and which payee goes where, not your transactions, and git ignores it. After reopening the app you may need to click **Reconnect file**.
+- Transactions stay in the browser. Categories > Download backup keeps a full copy.
 - Refunds of cancelled purchases are subtracted from the category you pick for them. Cashback and other money coming in are not.
 - Never commit real statements to this repository.
 

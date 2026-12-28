@@ -5,24 +5,29 @@
   let state = fresh();
   try { state = JSON.parse(localStorage.getItem(KEY)) || state; } catch (e) {}
   let tab = 'import', history = [];
+  let saved = JSON.stringify([state.categories, state.rules]);
 
   const $ = id => document.getElementById(id);
   const view = $('view');
   const rupees = n => '₹' + n.toLocaleString('en-IN', { maximumFractionDigits: 2 });
   const say = text => { $('msg').textContent = text; };
   function save() {
-    state.savedAt = Date.now();
-    file.write();
+    const now = JSON.stringify([state.categories, state.rules]);
+    if (now !== saved) { saved = now; state.changedAt = Date.now(); file.write(); }
     try { localStorage.setItem(KEY, JSON.stringify(state)); }
     catch (e) { say('Could not save in this browser. Download a backup from Categories.'); }
   }
   const file = dataFile({
     get: () => state,
-    set: data => {
-      state = { ...fresh(), ...data }; history = [];
+    // Only classifications come from the file; the transactions in this browser stay.
+    set: ({ categories, rules, changedAt }) => {
+      Object.assign(state, { categories, rules, changedAt, setupDone: true }); history = [];
+      for (const t of state.txns) {
+        if (t.category && t.category !== NOT_EXPENSE && !categories.includes(t.category)) delete t.category;
+        if (!t.category && t.debit && rules[ruleKey(t.description)]) t.category = rules[ruleKey(t.description)];
+      }
+      saved = JSON.stringify([categories, rules]);
       try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {}
-      const latest = state.txns.map(t => t.date.slice(0, 7)).sort().pop();
-      if (latest) $('month').value = latest;
     },
     say,
     changed: () => render(),
